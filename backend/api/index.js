@@ -242,24 +242,119 @@ app.get('/api/health', async (req, res) => {
 });
 
 // ════════════════════════════════
+// IMPUESTOS (IVA) — catálogo configurable en Configuración, aplicable por producto.
+// Tenants creados antes de que existiera esto no tienen la tabla/columnas todavía (el
+// schemaSQL de aprovisionamiento solo corre al CREAR un tenant nuevo), así que se
+// auto-migran solos al primer uso — igual que comision_tecnico_pagos_prendas — porque
+// no hay acceso directo a la base desde este entorno para correr una migración aparte.
+// Exclusivo de Productos/POS: no toca Órdenes de Servicio (las prendas de sastrería
+// siguen sin IVA, tal como se definió con el cliente).
+// ════════════════════════════════
+async function ensureColumn(pool, table, columnDefSql) {
+  try {
+    await pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${columnDefSql}`);
+  } catch (e) {
+    console.warn(`No se pudo asegurar la columna en ${table} (${columnDefSql}):`, e.message);
+  }
+}
+async function ensureImpuestosSchema(pool) {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS impuestos (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      nombre VARCHAR(100) NOT NULL,
+      codigo VARCHAR(30),
+      porcentaje DECIMAL(5,2) NOT NULL DEFAULT 0,
+      activo BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  await ensureColumn(pool, 'productos', 'impuesto_id INT NULL');
+  await ensureColumn(pool, 'venta_productos', 'impuesto_id INT NULL');
+  await ensureColumn(pool, 'venta_productos', 'impuesto_nombre VARCHAR(100) NULL');
+  await ensureColumn(pool, 'venta_productos', 'impuesto_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 0');
+  await ensureColumn(pool, 'venta_productos', 'base_gravable DECIMAL(10,2) NOT NULL DEFAULT 0');
+  await ensureColumn(pool, 'venta_productos', 'iva_valor DECIMAL(10,2) NOT NULL DEFAULT 0');
+  await ensureColumn(pool, 'ventas', 'subtotal DECIMAL(10,2) NULL');
+  await ensureColumn(pool, 'ventas', 'iva_total DECIMAL(10,2) NOT NULL DEFAULT 0');
+}
+
+// GET — lista completa (activos e inactivos; Configuración filtra para mostrar estado,
+// el selector de producto solo muestra los activos)
+app.get('/api/impuestos', tenantAuth, async (req, res) => {
+  try {
+    await ensureImpuestosSchema(req.tenantPool);
+    const [rows] = await req.tenantPool.query('SELECT * FROM impuestos ORDER BY nombre ASC');
+    res.json(rows);
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+// POST crear
+app.post('/api/impuestos', tenantAuth, requireModulo('config'), async (req, res) => {
+  try {
+    await ensureImpuestosSchema(req.tenantPool);
+    const { nombre, codigo, porcentaje } = req.body;
+    if (!nombre || porcentaje == null || porcentaje === '') return res.status(400).json({ error: 'Nombre y porcentaje son obligatorios' });
+    const [result] = await req.tenantPool.query(
+      'INSERT INTO impuestos (nombre, codigo, porcentaje, activo) VALUES (?,?,?,1)',
+      [nombre, (codigo || '').trim() || null, parseFloat(porcentaje) || 0]
+    );
+    const [rows] = await req.tenantPool.query('SELECT * FROM impuestos WHERE id=?', [result.insertId]);
+    res.status(201).json(rows[0]);
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+// PUT actualizar
+app.put('/api/impuestos/:id', tenantAuth, requireModulo('config'), async (req, res) => {
+  try {
+    await ensureImpuestosSchema(req.tenantPool);
+    const { nombre, codigo, porcentaje, activo } = req.body;
+    const [old] = await req.tenantPool.query('SELECT id FROM impuestos WHERE id=?', [req.params.id]);
+    if (!old.length) return res.status(404).json({ error: 'No encontrado' });
+    await req.tenantPool.query(
+      'UPDATE impuestos SET nombre=?, codigo=?, porcentaje=?, activo=? WHERE id=?',
+      [nombre, (codigo || '').trim() || null, parseFloat(porcentaje) || 0, (activo === false || activo === 0 || activo === '0') ? 0 : 1, req.params.id]
+    );
+    const [rows] = await req.tenantPool.query('SELECT * FROM impuestos WHERE id=?', [req.params.id]);
+    res.json(rows[0]);
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+// DELETE — si ya hay productos usándolo, se desactiva en vez de borrarse (igual que
+// técnicos), para no dejar huérfanas las ventas históricas que lo referencian.
+app.delete('/api/impuestos/:id', tenantAuth, requireModulo('config'), async (req, res) => {
+  try {
+    await ensureImpuestosSchema(req.tenantPool);
+    const [check] = await req.tenantPool.query('SELECT COUNT(*) as cnt FROM productos WHERE impuesto_id=?', [req.params.id]);
+    if (check[0].cnt > 0) {
+      await req.tenantPool.query('UPDATE impuestos SET activo=0 WHERE id=?', [req.params.id]);
+      return res.json({ ok: true, desactivado: true });
+    }
+    await req.tenantPool.query('DELETE FROM impuestos WHERE id=?', [req.params.id]);
+    res.json({ ok: true });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+// ════════════════════════════════
 // PRODUCTOS
 // ════════════════════════════════
 
 // GET todos
 app.get('/api/productos', tenantAuth, requireModulo('pos','productos'), async (req, res) => {
   try {
+    await ensureImpuestosSchema(req.tenantPool);
     const { nombre, codigo, categoria, stock_max, precio_min, precio_max, orden } = req.query;
-    let sql = 'SELECT * FROM productos WHERE 1=1';
+    let sql = `SELECT p.*, i.nombre as impuesto_nombre, i.codigo as impuesto_codigo, i.porcentaje as impuesto_porcentaje
+               FROM productos p LEFT JOIN impuestos i ON i.id = p.impuesto_id WHERE 1=1`;
     const params = [];
-    if (nombre)     { sql += ' AND nombre LIKE ?';        params.push('%'+nombre+'%'); }
-    if (codigo)     { sql += ' AND id LIKE ?';            params.push('%'+codigo+'%'); }
-    if (categoria)  { sql += ' AND categoria = ?';        params.push(categoria); }
-    if (stock_max)  { sql += ' AND stock <= ?';           params.push(parseFloat(stock_max)); }
-    if (precio_min) { sql += ' AND precio_venta >= ?';    params.push(parseFloat(precio_min)); }
-    if (precio_max) { sql += ' AND precio_venta <= ?';    params.push(parseFloat(precio_max)); }
-    if (orden === 'salidas')     sql += ' ORDER BY salidas DESC';
-    else if (orden === 'stock')  sql += ' ORDER BY stock DESC';
-    else                         sql += ' ORDER BY nombre ASC';
+    if (nombre)     { sql += ' AND p.nombre LIKE ?';        params.push('%'+nombre+'%'); }
+    if (codigo)     { sql += ' AND p.id LIKE ?';            params.push('%'+codigo+'%'); }
+    if (categoria)  { sql += ' AND p.categoria = ?';        params.push(categoria); }
+    if (stock_max)  { sql += ' AND p.stock <= ?';           params.push(parseFloat(stock_max)); }
+    if (precio_min) { sql += ' AND p.precio_venta >= ?';    params.push(parseFloat(precio_min)); }
+    if (precio_max) { sql += ' AND p.precio_venta <= ?';    params.push(parseFloat(precio_max)); }
+    if (orden === 'salidas')     sql += ' ORDER BY p.salidas DESC';
+    else if (orden === 'stock')  sql += ' ORDER BY p.stock DESC';
+    else                         sql += ' ORDER BY p.nombre ASC';
     const [rows] = await req.tenantPool.query(sql, params);
     res.json(rows);
   } catch(e) { res.status(500).json({ error: e.message }); }
@@ -268,7 +363,10 @@ app.get('/api/productos', tenantAuth, requireModulo('pos','productos'), async (r
 // GET uno
 app.get('/api/productos/:id', tenantAuth, requireModulo('pos','productos'), async (req, res) => {
   try {
-    const [rows] = await req.tenantPool.query('SELECT * FROM productos WHERE id=?', [req.params.id]);
+    await ensureImpuestosSchema(req.tenantPool);
+    const [rows] = await req.tenantPool.query(
+      `SELECT p.*, i.nombre as impuesto_nombre, i.codigo as impuesto_codigo, i.porcentaje as impuesto_porcentaje
+       FROM productos p LEFT JOIN impuestos i ON i.id = p.impuesto_id WHERE p.id=?`, [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'No encontrado' });
     res.json(rows[0]);
   } catch(e) { res.status(500).json({ error: e.message }); }
@@ -277,12 +375,13 @@ app.get('/api/productos/:id', tenantAuth, requireModulo('pos','productos'), asyn
 // POST crear
 app.post('/api/productos', tenantAuth, requireModulo('productos'), async (req, res) => {
   try {
-    const { id, nombre, categoria, precio_venta, precio_compra, stock, imagen } = req.body;
+    await ensureImpuestosSchema(req.tenantPool);
+    const { id, nombre, categoria, precio_venta, precio_compra, stock, imagen, impuesto_id } = req.body;
     if (!id || !nombre || precio_venta == null || stock == null)
       return res.status(400).json({ error: 'Faltan campos' });
     await req.tenantPool.query(
-      'INSERT INTO productos (id,nombre,categoria,precio_venta,precio_compra,stock,entradas,salidas,imagen) VALUES (?,?,?,?,?,?,?,0,?)',
-      [id, nombre, categoria || null, precio_venta, precio_compra, stock, stock, imagen || null]
+      'INSERT INTO productos (id,nombre,categoria,precio_venta,precio_compra,stock,entradas,salidas,imagen,impuesto_id) VALUES (?,?,?,?,?,?,?,0,?,?)',
+      [id, nombre, categoria || null, precio_venta, precio_compra, stock, stock, imagen || null, impuesto_id || null]
     );
     const [rows] = await req.tenantPool.query('SELECT * FROM productos WHERE id=?', [id]);
     res.status(201).json(rows[0]);
@@ -295,13 +394,14 @@ app.post('/api/productos', tenantAuth, requireModulo('productos'), async (req, r
 // PUT actualizar
 app.put('/api/productos/:id', tenantAuth, requireModulo('productos'), async (req, res) => {
   try {
-    const { nombre, categoria, precio_venta, precio_compra, stock, imagen } = req.body;
+    await ensureImpuestosSchema(req.tenantPool);
+    const { nombre, categoria, precio_venta, precio_compra, stock, imagen, impuesto_id } = req.body;
     const [old] = await req.tenantPool.query('SELECT stock, entradas FROM productos WHERE id=?', [req.params.id]);
     if (!old.length) return res.status(404).json({ error: 'No encontrado' });
     const diffE = stock > old[0].stock ? stock - old[0].stock : 0;
     await req.tenantPool.query(
-      'UPDATE productos SET nombre=?, categoria=?, precio_venta=?, precio_compra=?, stock=?, entradas=entradas+?, imagen=? WHERE id=?',
-      [nombre, categoria || null, precio_venta, precio_compra, stock, diffE, imagen !== undefined ? imagen : null, req.params.id]
+      'UPDATE productos SET nombre=?, categoria=?, precio_venta=?, precio_compra=?, stock=?, entradas=entradas+?, imagen=?, impuesto_id=? WHERE id=?',
+      [nombre, categoria || null, precio_venta, precio_compra, stock, diffE, imagen !== undefined ? imagen : null, impuesto_id || null, req.params.id]
     );
     const [rows] = await req.tenantPool.query('SELECT * FROM productos WHERE id=?', [req.params.id]);
     res.json(rows[0]);
@@ -335,31 +435,53 @@ app.delete('/api/productos/:id', tenantAuth, requireModulo('productos'), async (
 });
 
 // POST importar masivo
+// La plantilla trae una columna "impuesto" con el CÓDIGO del impuesto (el que se
+// definió en Configuración → Impuestos, ej. "IVA19"), no su id interno — así el dueño
+// escribe algo que reconoce. Si la celda viene vacía, un producto existente conserva
+// el impuesto que ya tenía (igual que pasa hoy con la imagen); uno nuevo queda sin IVA.
+// Si el código no coincide con ningún impuesto creado, se ignora y se cuenta aparte
+// en impuestosNoEncontrados, sin bloquear la importación del producto.
 app.post('/api/productos/importar', tenantAuth, requireModulo('productos'), async (req, res) => {
   try {
+    await ensureImpuestosSchema(req.tenantPool);
     const { productos } = req.body;
     if (!Array.isArray(productos)) return res.status(400).json({ error: 'Array requerido' });
-    let added=0, updated=0, errors=0;
+
+    const [impuestosRows] = await req.tenantPool.query('SELECT id, codigo FROM impuestos WHERE codigo IS NOT NULL AND codigo <> ""');
+    const impuestoPorCodigo = {};
+    impuestosRows.forEach(i => { impuestoPorCodigo[String(i.codigo).trim().toUpperCase()] = i.id; });
+
+    let added=0, updated=0, errors=0, impuestosNoEncontrados=0;
     for (const p of productos) {
-      const { id, nombre, categoria, precio_venta, precio_compra, stock, imagen } = p;
+      const { id, nombre, categoria, precio_venta, precio_compra, stock, imagen, impuesto_codigo } = p;
       if (!id || !nombre) { errors++; continue; }
-      const [old] = await req.tenantPool.query('SELECT stock,entradas,imagen FROM productos WHERE id=?', [id]);
+
+      let impuestoProvisto = impuesto_codigo != null && String(impuesto_codigo).trim() !== '';
+      let impuestoIdNuevo = null;
+      if (impuestoProvisto) {
+        const match = impuestoPorCodigo[String(impuesto_codigo).trim().toUpperCase()];
+        if (match) impuestoIdNuevo = match;
+        else { impuestosNoEncontrados++; impuestoProvisto = false; }
+      }
+
+      const [old] = await req.tenantPool.query('SELECT stock,entradas,imagen,impuesto_id FROM productos WHERE id=?', [id]);
       if (old.length) {
         const dE = stock > old[0].stock ? stock - old[0].stock : 0;
+        const impuestoFinal = impuestoProvisto ? impuestoIdNuevo : old[0].impuesto_id;
         await req.tenantPool.query(
-          'UPDATE productos SET nombre=?,categoria=?,precio_venta=?,precio_compra=?,stock=?,entradas=entradas+?,imagen=? WHERE id=?',
-          [nombre, categoria || null, precio_venta, precio_compra, stock, dE, imagen !== undefined ? imagen : old[0].imagen, id]
+          'UPDATE productos SET nombre=?,categoria=?,precio_venta=?,precio_compra=?,stock=?,entradas=entradas+?,imagen=?,impuesto_id=? WHERE id=?',
+          [nombre, categoria || null, precio_venta, precio_compra, stock, dE, imagen !== undefined ? imagen : old[0].imagen, impuestoFinal, id]
         );
         updated++;
       } else {
         await req.tenantPool.query(
-          'INSERT INTO productos (id,nombre,categoria,precio_venta,precio_compra,stock,entradas,salidas,imagen) VALUES (?,?,?,?,?,?,?,0,?)',
-          [id, nombre, categoria || null, precio_venta, precio_compra, stock, stock, imagen || null]
+          'INSERT INTO productos (id,nombre,categoria,precio_venta,precio_compra,stock,entradas,salidas,imagen,impuesto_id) VALUES (?,?,?,?,?,?,?,0,?,?)',
+          [id, nombre, categoria || null, precio_venta, precio_compra, stock, stock, imagen || null, impuestoProvisto ? impuestoIdNuevo : null]
         );
         added++;
       }
     }
-    res.json({ added, updated, errors });
+    res.json({ added, updated, errors, impuestosNoEncontrados });
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -538,10 +660,11 @@ function esMetodoCredito(nombre) {
 
 // POST crear venta
 app.post('/api/ventas', tenantAuth, requireModulo('pos'), requireCajaAbierta, async (req, res) => {
+  await ensureImpuestosSchema(req.tenantPool);
   const conn = await req.tenantPool.getConnection();
   try {
     await conn.beginTransaction();
-    const { folio, fecha, hora, cliente, observaciones, metodo_pago, metodos_pago, total, cambio, productos, tecnico_id } = req.body;
+    const { folio, fecha, hora, cliente, observaciones, metodo_pago, metodos_pago, total, cambio, productos, tecnico_id, subtotal, iva_total } = req.body;
     if (!folio||!fecha||!hora||!total||!productos?.length) {
       await conn.rollback(); conn.release();
       return res.status(400).json({ error: 'Faltan campos obligatorios' });
@@ -582,16 +705,25 @@ app.post('/api/ventas', tenantAuth, requireModulo('pos'), requireCajaAbierta, as
     // Insertar venta
     // tecnico_id es exclusivo del módulo Peluquería (quién atendió la venta); opcional,
     // NULL si no se manda (tiendas y demás negocios que no usan esto no se ven afectados).
+    // subtotal/iva_total: desglose de IVA calculado en el frontend (igual que el resto
+    // de la venta — el backend no repite el cálculo). Si no vienen (frontend viejo o
+    // venta sin productos gravados), subtotal queda igual al total e iva_total en 0.
+    const subtotalSafe = (subtotal != null && subtotal !== '') ? subtotal : total;
+    const ivaTotalSafe = iva_total || 0;
     const [result] = await conn.query(
-      'INSERT INTO ventas (folio,fecha,hora,cliente,cliente_id,observaciones,metodo_pago,metodos_pago,total,cambio,estado,estado_pago,tecnico_id,caja_sesion_id) VALUES (?,?,?,?,?,?,?,?,?,?,"aceptada",?,?,?)',
-      [folio, fecha, hora, clienteStr, clienteId, observaciones||'', metodoPagoSafe, JSON.stringify(metodos_pago||[]), total, cambio||0, estadoPago, tecnico_id || null, req.cajaSesion.id]
+      'INSERT INTO ventas (folio,fecha,hora,cliente,cliente_id,observaciones,metodo_pago,metodos_pago,total,cambio,subtotal,iva_total,estado,estado_pago,tecnico_id,caja_sesion_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,"aceptada",?,?,?)',
+      [folio, fecha, hora, clienteStr, clienteId, observaciones||'', metodoPagoSafe, JSON.stringify(metodos_pago||[]), total, cambio||0, subtotalSafe, ivaTotalSafe, estadoPago, tecnico_id || null, req.cajaSesion.id]
     );
     const ventaId = result.insertId;
     // Insertar detalle + descontar stock
     for (const p of productos) {
       await conn.query(
-        'INSERT INTO venta_productos (venta_id,producto_id,nombre,cantidad,precio_unitario,subtotal) VALUES (?,?,?,?,?,?)',
-        [ventaId, p.codigo, p.nombre, p.cantidad, p.precioUnitario, p.subtotal]
+        `INSERT INTO venta_productos
+         (venta_id,producto_id,nombre,cantidad,precio_unitario,subtotal,impuesto_id,impuesto_nombre,impuesto_porcentaje,base_gravable,iva_valor)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+        [ventaId, p.codigo, p.nombre, p.cantidad, p.precioUnitario, p.subtotal,
+         p.impuestoId || null, p.impuestoNombre || null, p.impuestoPorcentaje || 0,
+         (p.baseGravable != null ? p.baseGravable : p.subtotal), p.ivaValor || 0]
       );
       await conn.query(
         'UPDATE productos SET stock=GREATEST(0,stock-?), salidas=salidas+? WHERE id=?',
@@ -2305,6 +2437,15 @@ app.post('/api/saas/tenants', saasAdminAuth, async (req, res) => {
         entradas DECIMAL(10,2) DEFAULT 0,
         salidas DECIMAL(10,2) DEFAULT 0,
         imagen LONGTEXT,
+        impuesto_id INT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS impuestos (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        nombre VARCHAR(100) NOT NULL,
+        codigo VARCHAR(30),
+        porcentaje DECIMAL(5,2) NOT NULL DEFAULT 0,
+        activo BOOLEAN NOT NULL DEFAULT TRUE,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
       CREATE TABLE IF NOT EXISTS clientes (
@@ -2326,6 +2467,8 @@ app.post('/api/saas/tenants', saasAdminAuth, async (req, res) => {
         metodos_pago TEXT,
         total DECIMAL(10,2) NOT NULL,
         cambio DECIMAL(10,2),
+        subtotal DECIMAL(10,2) NULL,
+        iva_total DECIMAL(10,2) NOT NULL DEFAULT 0,
         estado ENUM('aceptada','anulada') DEFAULT 'aceptada',
         estado_pago ENUM('contado','credito') DEFAULT 'contado',
         credito_id INT NULL,
@@ -2342,6 +2485,11 @@ app.post('/api/saas/tenants', saasAdminAuth, async (req, res) => {
         cantidad DECIMAL(10,2) NOT NULL,
         precio_unitario DECIMAL(10,2) NOT NULL,
         subtotal DECIMAL(10,2) NOT NULL,
+        impuesto_id INT NULL,
+        impuesto_nombre VARCHAR(100) NULL,
+        impuesto_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 0,
+        base_gravable DECIMAL(10,2) NOT NULL DEFAULT 0,
+        iva_valor DECIMAL(10,2) NOT NULL DEFAULT 0,
         FOREIGN KEY (venta_id) REFERENCES ventas(id) ON DELETE CASCADE
       );
       CREATE TABLE IF NOT EXISTS configuracion (

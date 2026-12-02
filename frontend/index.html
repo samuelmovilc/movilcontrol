@@ -719,6 +719,10 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
           </table>
         </div>
         <div class="cart-footer">
+          <div id="cart-iva-breakdown" style="display:none;font-size:11px;color:var(--text-mid);margin-bottom:4px">
+            <div style="display:flex;justify-content:space-between"><span>Subtotal</span><span id="cart-subtotal">$0.00</span></div>
+            <div style="display:flex;justify-content:space-between"><span>IVA</span><span id="cart-iva">$0.00</span></div>
+          </div>
           <div class="total-row"><span>TOTAL</span><span id="cart-total">$0.00</span></div>
           <div style="display:flex;justify-content:space-between;align-items:center">
             <span style="font-size:10.5px;font-weight:700;color:var(--text-mid);text-transform:uppercase">Métodos de pago</span>
@@ -908,14 +912,14 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
   </div>
   <div class="import-notice">
     <i class="fa-solid fa-triangle-exclamation"></i>
-    <div><strong>⚠ IMPORTACIÓN:</strong> Si el código ya existe se <u>ACTUALIZA</u>. Si es nuevo se agrega. Formato: <code>codigo,nombre,precioVenta,precioCompra,stock,categoria</code> (la categoría es opcional, se puede dejar en blanco)
+    <div><strong>⚠ IMPORTACIÓN:</strong> Si el código ya existe se <u>ACTUALIZA</u>. Si es nuevo se agrega. Formato: <code>codigo,nombre,precioVenta,precioCompra,stock,categoria,impuesto</code> (categoría e impuesto son opcionales, se pueden dejar en blanco). En "impuesto" va el <b>código</b> del impuesto creado en Configuración → Impuestos (ej. <code>IVA19</code>); si no coincide con ninguno, el producto se importa igual mas sin IVA.
     &nbsp;<a href="#" onclick="downloadTemplate();return false" style="color:var(--red);text-decoration:underline;font-weight:700">📥 Descargar plantilla</a></div>
   </div>
   <div class="card">
     <div class="tbl-wrap tbl-wrap-capped" style="max-height:340px">
       <table><thead><tr>
         <th><input type="checkbox" id="select-all-chk" onchange="toggleSelectAll(this.checked)"></th>
-        <th>Código</th><th>Img</th><th>Nombre</th><th>Categoría</th><th>P.Venta</th><th>P.Compra</th>
+        <th>Código</th><th>Img</th><th>Nombre</th><th>Categoría</th><th>P.Venta</th><th>IVA</th><th>P.Compra</th>
         <th>Stock</th><th>Entradas</th><th>Salidas</th><th>Fecha carga</th><th>Acciones</th>
       </tr></thead><tbody id="prod-body"></tbody></table>
     </div>
@@ -990,6 +994,13 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
       <div class="config-section">
         <button class="btn btn-primary" onclick="openClientesModal()" style="width:100%;justify-content:center;"><i class="fa-solid fa-users-gear"></i> Gestionar Clientes</button>
         <p style="font-size:11px;color:var(--text-light);margin-top:7px;line-height:1.4">Registra y edita los clientes para asignarles ventas o cr&eacute;ditos.</p>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><i class="fa-solid fa-percent"></i> Impuestos (IVA)</div>
+      <div class="config-section">
+        <button class="btn btn-primary" onclick="abrirModalImpuestos()" style="width:100%;justify-content:center;"><i class="fa-solid fa-sliders"></i> Gestionar Impuestos</button>
+        <p style="font-size:11px;color:var(--text-light);margin-top:7px;line-height:1.4">Crea los impuestos que necesites (ej. IVA 19%, IVA 5%) y asígnalos a los productos que correspondan. El precio del producto no cambia: la factura discrimina cuánto de ese precio es IVA.</p>
       </div>
     </div>
     <div class="card" id="card-vendedor" style="grid-column:1/-1">
@@ -1512,6 +1523,9 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
         <div class="form-group"><label>Precio venta *</label><input type="number" id="prod-precio-venta" step="0.01" min="0"></div>
         <div class="form-group"><label>Precio compra *</label><input type="number" id="prod-precio-compra" step="0.01" min="0"></div>
         <div class="form-group"><label>Stock *</label><input type="number" id="prod-stock" min="0" step="0.01"></div>
+        <div class="form-group"><label>Impuesto</label><select id="prod-impuesto"></select>
+          <p style="font-size:10.5px;color:var(--text-light);margin:3px 0 0">El precio de venta no cambia; se usa para discriminar el IVA en la factura.</p>
+        </div>
         <div class="form-group"><label>Fecha carga</label><input type="date" id="prod-fecha"></div>
         <div class="form-group"><label>Imagen (Opc. JPG/PNG)</label><input type="file" id="prod-imagen" accept="image/png, image/jpeg" onchange="previewProdImage(this)">
           <img id="prod-imagen-preview" src="" style="display:none;max-height:40px;margin-top:5px;border-radius:4px;border:1px solid var(--border)">
@@ -1762,6 +1776,32 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
         <table style="font-size:12px">
           <thead><tr><th>ID</th><th>Nombre</th><th>Teléfono</th><th>Comisión</th><th>Estado</th><th>Acciones</th></tr></thead>
           <tbody id="tecnicos-lista-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ IMPUESTOS (IVA) ═══ -->
+<div class="modal-overlay" id="modal-impuestos">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header"><span><i class="fa-solid fa-percent"></i> Impuestos</span><button class="modal-close" onclick="closeModal('modal-impuestos')"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="modal-body">
+      <input type="hidden" id="imp-editing-id">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px">
+        <div class="form-group"><label>Nombre</label><input type="text" id="imp-nombre" placeholder="Ej: IVA 19%"></div>
+        <div class="form-group"><label>Código</label><input type="text" id="imp-codigo" placeholder="Ej: IVA19"></div>
+        <div class="form-group"><label>Porcentaje %</label><input type="number" id="imp-porcentaje" min="0" max="100" step="0.01" placeholder="19"></div>
+      </div>
+      <p style="font-size:11px;color:var(--text-light);margin:4px 0 0">El código es el que vas a escribir en la plantilla de importación masiva de productos, en la columna "impuesto", para que ese producto quede con este impuesto automáticamente.</p>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="btn btn-primary" onclick="guardarImpuesto()"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
+        <button class="btn btn-secondary" onclick="resetImpuestoForm()">Cancelar edición</button>
+      </div>
+      <div class="tbl-wrap" style="margin-top:14px">
+        <table style="font-size:12px">
+          <thead><tr><th>Nombre</th><th>Código</th><th>%</th><th>Estado</th><th>Acciones</th></tr></thead>
+          <tbody id="impuestos-lista-body"></tbody>
         </table>
       </div>
     </div>
@@ -2126,6 +2166,7 @@ async function initApp(){
   await loadProductos();
   await loadClientesDropdown();
   await loadTecnicosDropdowns();
+  await loadImpuestosDropdowns();
   loadConfigUI();
   document.getElementById('caja-date-from').value=todayStr();
   document.getElementById('caja-date-to').value=todayStr();
@@ -2310,12 +2351,32 @@ function closeBarcodeCameraScanner(){
   barcodeCamTargetId = null;
 }
 
+// El precio del producto ya incluye el IVA (no cambia lo que paga el cliente): esto
+// solo separa, de ese mismo precio, cuánto es base y cuánto es IVA, para el resumen
+// del carrito y el desglose de la factura. Un producto sin impuesto asignado da
+// impuestoPorcentaje=0 y queda igual que siempre (base=subtotal, iva=0).
+function calcularIvaLinea(item){
+  var pct = parseFloat(item.impuestoPorcentaje) || 0;
+  item.subtotal = item.cantidad * item.precioUnitario;
+  if(pct > 0){
+    item.baseGravable = item.subtotal / (1 + pct/100);
+    item.ivaValor = item.subtotal - item.baseGravable;
+  } else {
+    item.baseGravable = item.subtotal;
+    item.ivaValor = 0;
+  }
+}
 function addToCart(id){
   var p=productosCache.find(function(x){return x.id===id});
   if(!p||p.stock<=0){toast('Sin stock','error');return}
   var ex=cart.find(function(c){return c.codigo===id});
-  if(ex){if(ex.cantidad>=p.stock){toast('Stock máximo','error');return}ex.cantidad++;ex.subtotal=ex.cantidad*ex.precioUnitario}
-  else cart.push({codigo:p.id,nombre:p.nombre,cantidad:1,precioUnitario:parseFloat(p.precio_venta),subtotal:parseFloat(p.precio_venta)});
+  if(ex){if(ex.cantidad>=p.stock){toast('Stock máximo','error');return}ex.cantidad++;calcularIvaLinea(ex);}
+  else {
+    var item={codigo:p.id,nombre:p.nombre,cantidad:1,precioUnitario:parseFloat(p.precio_venta),subtotal:parseFloat(p.precio_venta),
+      impuestoId:p.impuesto_id||null,impuestoNombre:p.impuesto_nombre||null,impuestoPorcentaje:parseFloat(p.impuesto_porcentaje)||0};
+    calcularIvaLinea(item);
+    cart.push(item);
+  }
   renderCart();
 }
 function renderCart(){
@@ -2344,6 +2405,21 @@ function renderCart(){
   if(totalEl) totalEl.innerText = fmt(total);
   if(badge) badge.innerText = count + ' item' + (count!==1?'s':'');
   if(fabBadge) fabBadge.innerText = count;
+
+  // Resumen Subtotal/IVA — solo se muestra si hay algún producto gravado en el
+  // carrito; si no, se ve exactamente igual que antes de existir el IVA.
+  var ivaBox = document.getElementById('cart-iva-breakdown');
+  if(ivaBox){
+    var ivaTotalCarrito = cart.reduce(function(s,c){return s+(c.ivaValor||0)},0);
+    var subtotalCarrito = cart.reduce(function(s,c){return s+(c.baseGravable!=null?c.baseGravable:c.subtotal)},0);
+    if(ivaTotalCarrito > 0.004){
+      ivaBox.style.display = '';
+      document.getElementById('cart-subtotal').textContent = fmt(subtotalCarrito);
+      document.getElementById('cart-iva').textContent = fmt(ivaTotalCarrito);
+    } else {
+      ivaBox.style.display = 'none';
+    }
+  }
   
   if(cart.length>0){
     if(emptyEl) emptyEl.style.display = 'none';
@@ -2387,7 +2463,7 @@ function updateCartItem(i,field,val){
     cart[i].cantidad=val;
   }
   if(field==='precio')cart[i].precioUnitario=val;
-  cart[i].subtotal=cart[i].cantidad*cart[i].precioUnitario;
+  calcularIvaLinea(cart[i]);
   renderCart();
 }
 function removeFromCart(i){cart.splice(i,1);renderCart()}
@@ -2655,13 +2731,22 @@ async function processSale(){
       var metodoPagoDB=payRows.map(function(r){return r.metodo}).join(' + ');
       if(metodoPagoDB.length>50) metodoPagoDB=metodoPagoDB.substring(0,50);
 
+      // Desglose de IVA (calculado en el carrito): subtotal = base gravable + no gravado,
+      // iva_total = suma de lo que cada línea gravada aportó. Si nada en el carrito tiene
+      // IVA, subtotal queda igual al total e iva_total en 0 (nada cambia visualmente).
+      var ventaSubtotal=cart.reduce(function(s,c){return s+(c.baseGravable!=null?c.baseGravable:c.subtotal)},0);
+      var ventaIvaTotal=cart.reduce(function(s,c){return s+(c.ivaValor||0)},0);
+
       var body = {
         folio:folio,fecha:localDateStr(now),
         hora:now.toTimeString().slice(0,8),
         cliente:cliente,observaciones:obs,
         metodo_pago:metodoPagoDB,metodos_pago:payRows,
         total:total,cambio:cambio,
-        productos:cart.map(function(c){return{codigo:c.codigo,nombre:c.nombre,cantidad:c.cantidad,precioUnitario:c.precioUnitario,subtotal:c.subtotal}})
+        subtotal:ventaSubtotal,iva_total:ventaIvaTotal,
+        productos:cart.map(function(c){return{codigo:c.codigo,nombre:c.nombre,cantidad:c.cantidad,precioUnitario:c.precioUnitario,subtotal:c.subtotal,
+          impuestoId:c.impuestoId||null,impuestoNombre:c.impuestoNombre||null,impuestoPorcentaje:c.impuestoPorcentaje||0,
+          baseGravable:c.baseGravable!=null?c.baseGravable:c.subtotal,ivaValor:c.ivaValor||0}})
       };
 
       if(isCredito && planCotizadoId) {
@@ -2676,7 +2761,7 @@ async function processSale(){
       }
 
       var venta=await apiPost('/ventas', body);
-      currentSaleForReprint={folio:folio,fecha:localDateStr(now),hora:now.toTimeString().slice(0,8),cliente:cliente,cliente_id:cliente.split(' - ')[0].trim(),observaciones:obs,metodoPago:metodosStr,metodosPago:payRows,total:total,cambio:cambio,productos:cart.map(function(c){return Object.assign({},c)})};
+      currentSaleForReprint={folio:folio,fecha:localDateStr(now),hora:now.toTimeString().slice(0,8),cliente:cliente,cliente_id:cliente.split(' - ')[0].trim(),observaciones:obs,metodoPago:metodosStr,metodosPago:payRows,total:total,cambio:cambio,subtotal:ventaSubtotal,iva_total:ventaIvaTotal,productos:cart.map(function(c){return Object.assign({},c)})};
       printTicket(currentSaleForReprint);
       clearCart();document.getElementById('pos-obs').value='';
       creditoPlanConfirmado = null; // Limpiar plan
@@ -2702,6 +2787,26 @@ function printTicket(venta){
   if(typeof mp==='string'){try{mp=JSON.parse(mp)}catch(e){mp=[]}}
 
   var prods=venta.productos||venta.venta_productos||[];
+
+  // Desglose de IVA para la factura: se calcula UNA sola vez (no depende de jsPDF) y se
+  // imprime igual en las dos pasadas de abajo (medición y final). Soporta que vengan
+  // varias tarifas distintas en la misma venta (ej. 19% y 5% mezclados), mostrando una
+  // línea de IVA por cada una. Si nada en la venta tiene IVA, ivaLines queda vacío y no
+  // se agrega ninguna línea — el tiquete se ve exactamente igual que antes de existir esto.
+  var ivaTotalVenta = parseFloat(venta.iva_total!=null?venta.iva_total:(venta.ivaTotal||0)) || 0;
+  var subtotalVenta = venta.subtotal!=null ? parseFloat(venta.subtotal) : (parseFloat(venta.total||0) - ivaTotalVenta);
+  var ivaPorTarifa = {};
+  prods.forEach(function(p){
+    var pct = parseFloat(p.impuestoPorcentaje!=null?p.impuestoPorcentaje:p.impuesto_porcentaje) || 0;
+    var iva = parseFloat(p.ivaValor!=null?p.ivaValor:p.iva_valor) || 0;
+    if(pct>0 && iva>0.004){
+      var key = pct.toFixed(2);
+      ivaPorTarifa[key] = (ivaPorTarifa[key]||0) + iva;
+    }
+  });
+  var ivaLines = Object.keys(ivaPorTarifa).sort(function(a,b){return parseFloat(a)-parseFloat(b)}).map(function(k){
+    return { label: 'IVA '+parseFloat(k)+'%', valor: ivaPorTarifa[k] };
+  });
 
   // ── jsPDF 80mm ──
   var jsPDF=window.jspdf?window.jspdf.jsPDF:(window.jsPDF||null);
@@ -2828,6 +2933,11 @@ function printTicket(venta){
     y+=0.5;
   });
 
+  if(ivaLines.length){
+    addRow('Subtotal',fmt(subtotalVenta),9,false);
+    ivaLines.forEach(function(il){ addRow(il.label,fmt(il.valor),9,false); });
+    y+=0.5;
+  }
   addSepStrong();
   addRow('TOTAL',fmt(venta.total),13,true);
   addSepStrong();
@@ -2932,6 +3042,11 @@ function printTicket(venta){
     ar(fmtCant(cant)+' x '+fmt(pu),fmt(sub),10,false);y+=0.5;
   });
 
+  if(ivaLines.length){
+    ar('Subtotal',fmt(subtotalVenta),9,false);
+    ivaLines.forEach(function(il){ ar(il.label,fmt(il.valor),9,false); });
+    y+=0.5;
+  }
   as2Strong();ar('TOTAL',fmt(venta.total),13,true);as2Strong();
   if(venta.abono_orden_servicio&&venta.abono_orden_servicio.length){
     venta.abono_orden_servicio.forEach(function(a){
@@ -3685,6 +3800,7 @@ function renderProductsTable(){
       +'<td data-label="Nombre" style="font-weight:600">'+p.nombre+'</td>'
       +'<td data-label="Categoría" style="color:var(--text-mid)">'+(p.categoria||'—')+'</td>'
       +'<td data-label="P.Venta" style="color:var(--electric);font-weight:700">'+fmt(pv)+'</td>'
+      +'<td data-label="IVA" style="font-size:10.5px;color:var(--text-mid)">'+(p.impuesto_nombre?p.impuesto_nombre+' ('+parseFloat(p.impuesto_porcentaje)+'%)':'—')+'</td>'
       +'<td data-label="P.Compra" style="color:var(--text-mid)">'+fmt(pc)+'</td>'
       +'<td data-label="Stock"><span class="badge-stock '+sc+'">'+fmtCant(p.stock)+'</span></td>'
       +'<td data-label="Entradas" style="color:var(--green-dark);font-weight:600">'+fmtCant(p.entradas)+'</td>'
@@ -3695,7 +3811,7 @@ function renderProductsTable(){
       +'<button class="btn btn-warning btn-xs" onclick="openStockModal(\''+p.id+'\')"><i class="fa-solid fa-cubes"></i></button> '
       +'<button class="btn btn-danger btn-xs" onclick="deleteProduct(\''+p.id+'\')"><i class="fa-solid fa-trash"></i></button>'
       +'</td></tr>';
-  }).join('')||'<tr><td colspan="12" style="text-align:center;padding:28px;color:var(--text-light)">Sin productos</td></tr>';
+  }).join('')||'<tr><td colspan="13" style="text-align:center;padding:28px;color:var(--text-light)">Sin productos</td></tr>';
 }
 function toggleSelectAll(checked){
   var master=document.getElementById('select-all-chk');
@@ -3723,6 +3839,7 @@ function renderStats(){
 function openProductModal(id){
   editingProductId=id||null;
   var title=document.getElementById('modal-prod-title');
+  document.getElementById('prod-impuesto').innerHTML=opcionesImpuestosHTML(id?(productosCache.find(function(x){return x.id===id})||{}).impuesto_id:'');
   if(id){
     var p=productosCache.find(function(x){return x.id===id});
     title.innerHTML='<i class="fa-solid fa-pen"></i> Editar: '+p.nombre;
@@ -3732,6 +3849,7 @@ function openProductModal(id){
     document.getElementById('prod-precio-venta').value=p.precio_venta;
     document.getElementById('prod-precio-compra').value=p.precio_compra;
     document.getElementById('prod-stock').value=p.stock;
+    document.getElementById('prod-impuesto').value=p.impuesto_id||'';
     document.getElementById('prod-fecha').value=p.fecha_carga?p.fecha_carga.slice(0,10):todayStr();
     document.getElementById('prod-codigo').disabled=true;
     document.getElementById('prod-imagen').value='';
@@ -3741,6 +3859,7 @@ function openProductModal(id){
   }else{
     title.innerHTML='<i class="fa-solid fa-plus"></i> Nuevo Producto';
     ['prod-codigo','prod-nombre','prod-categoria','prod-precio-venta','prod-precio-compra','prod-stock','prod-imagen'].forEach(function(i){document.getElementById(i).value=''});
+    document.getElementById('prod-impuesto').value='';
     document.getElementById('prod-fecha').value=todayStr();
     document.getElementById('prod-codigo').disabled=false;
     currentProdImagen = null;
@@ -3756,14 +3875,15 @@ async function saveProduct(){
   var pc=parseFloat(document.getElementById('prod-precio-compra').value)||0;
   var stock=parseFloat(document.getElementById('prod-stock').value)||0;
   var img = currentProdImagen;
+  var impuestoId = document.getElementById('prod-impuesto').value || null;
   if(!codigo||!nombre||pv<=0||stock<0){toast('Completa los campos obligatorios','error');return}
   showLoading('Guardando...');
   try{
     if(editingProductId){
-      await apiPut('/productos/'+editingProductId,{nombre:nombre,categoria:categoria,precio_venta:pv,precio_compra:pc,stock:stock,imagen:img});
+      await apiPut('/productos/'+editingProductId,{nombre:nombre,categoria:categoria,precio_venta:pv,precio_compra:pc,stock:stock,imagen:img,impuesto_id:impuestoId});
       toast('Producto actualizado','success');
     }else{
-      await apiPost('/productos',{id:codigo,nombre:nombre,categoria:categoria,precio_venta:pv,precio_compra:pc,stock:stock,imagen:img});
+      await apiPost('/productos',{id:codigo,nombre:nombre,categoria:categoria,precio_venta:pv,precio_compra:pc,stock:stock,imagen:img,impuesto_id:impuestoId});
       toast('Producto agregado','success');
     }
     closeModal('modal-producto');
@@ -3810,9 +3930,11 @@ function exportExcel(){
 }
 function downloadTemplate(){
   // Plantilla en Excel real (.xlsx), para clientes que no saben convertir a CSV.
+  // Columna "impuesto": el CÓDIGO del impuesto creado en Configuración → Impuestos
+  // (ej. "IVA19"), no su nombre. Vacía = sin IVA.
   if(typeof XLSX!=='undefined'){
     try{
-      var datos=[['codigo','nombre','precioVenta','precioCompra','stock','categoria'],['750100000011','Ejemplo A',15.00,10.00,50,'Cabello']];
+      var datos=[['codigo','nombre','precioVenta','precioCompra','stock','categoria','impuesto'],['750100000011','Ejemplo A',15.00,10.00,50,'Cabello','']];
       var ws=XLSX.utils.aoa_to_sheet(datos);
       var wb=XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb,ws,'Productos');
@@ -3820,19 +3942,20 @@ function downloadTemplate(){
       return;
     }catch(e){/* si falla, cae al CSV de respaldo abajo */}
   }
-  var csv='codigo,nombre,precioVenta,precioCompra,stock,categoria\n750100000011,"Ejemplo A",15.00,10.00,50,"Cabello"';
+  var csv='codigo,nombre,precioVenta,precioCompra,stock,categoria,impuesto\n750100000011,"Ejemplo A",15.00,10.00,50,"Cabello",""';
   var blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
   var url=URL.createObjectURL(blob);var a=document.createElement('a');a.href=url;a.download='PLANTILLA.csv';a.click();URL.revokeObjectURL(url);
 }
 function _filasAProductos(filas){
   // filas: array de arrays (primera fila = encabezado). Sirve tanto para CSV como Excel.
+  // Columna 6 (\u00EDndice 6) = c\u00F3digo del impuesto (ej. "IVA19"), opcional.
   var productos=[];
   filas.slice(1).forEach(function(cols){
     if(!cols)return;
     var codigo=String(cols[0]!=null?cols[0]:'').trim();
     var nombre=String(cols[1]!=null?cols[1]:'').trim();
     if(codigo&&nombre)
-      productos.push({id:codigo,nombre:nombre,precio_venta:parseFloat(cols[2])||0,precio_compra:parseFloat(cols[3])||0,stock:parseFloat(cols[4])||0,categoria:(cols[5]!=null&&String(cols[5]).trim())?String(cols[5]).trim():null});
+      productos.push({id:codigo,nombre:nombre,precio_venta:parseFloat(cols[2])||0,precio_compra:parseFloat(cols[3])||0,stock:parseFloat(cols[4])||0,categoria:(cols[5]!=null&&String(cols[5]).trim())?String(cols[5]).trim():null,impuesto_codigo:(cols[6]!=null&&String(cols[6]).trim())?String(cols[6]).trim():null});
   });
   return productos;
 }
@@ -3842,7 +3965,7 @@ async function _enviarImportacion(productos,input){
   try{
     var r=await apiPost('/productos/importar',{productos:productos});
     await loadProductos();renderProductsTable();renderStats();
-    toast('+'+r.added+' nuevos, '+r.updated+' actualizados'+(r.errors?', '+r.errors+' errores':''),'success',5000);
+    toast('+'+r.added+' nuevos, '+r.updated+' actualizados'+(r.errors?', '+r.errors+' errores':'')+(r.impuestosNoEncontrados?', '+r.impuestosNoEncontrados+' con código de impuesto no encontrado (se importaron sin IVA)':''),'success',6000);
   }catch(e){toast('Error importando: '+e.message,'error')}
   hideLoading();input.value='';
 }
@@ -3873,16 +3996,10 @@ async function importExcel(input){
     lines.slice(1).forEach(function(line){
       var cols=line.split(',').map(function(c){return c.replace(/^"|"$/g,'').trim()});
       if(cols.length>=5&&cols[0]&&cols[1])
-        productos.push({id:cols[0],nombre:cols[1],precio_venta:parseFloat(cols[2])||0,precio_compra:parseFloat(cols[3])||0,stock:parseFloat(cols[4])||0,categoria:(cols[5]&&cols[5].trim())?cols[5].trim():null});
+        productos.push({id:cols[0],nombre:cols[1],precio_venta:parseFloat(cols[2])||0,precio_compra:parseFloat(cols[3])||0,stock:parseFloat(cols[4])||0,categoria:(cols[5]&&cols[5].trim())?cols[5].trim():null,impuesto_codigo:(cols[6]&&cols[6].trim())?cols[6].trim():null});
     });
     if(!productos.length){toast('Sin datos válidos','error');input.value='';return}
-    showLoading('Importando '+productos.length+' productos...');
-    try{
-      var r=await apiPost('/productos/importar',{productos:productos});
-      await loadProductos();renderProductsTable();renderStats();
-      toast('+'+r.added+' nuevos, '+r.updated+' actualizados'+(r.errors?', '+r.errors+' errores':''),'success',5000);
-    }catch(e){toast('Error importando: '+e.message,'error')}
-    hideLoading();input.value='';
+    await _enviarImportacion(productos,input);
   };
   reader.readAsText(file,'UTF-8');
 }
@@ -5446,6 +5563,97 @@ async function loadTecnicosDropdowns(){
     filtroSel.value = cur;
   }
   refreshAtendidoPorSelect();
+}
+
+/* ═══ IMPUESTOS (IVA) — catálogo en Configuración, se asigna por producto ═══
+   El precio del producto NO cambia al asignarle un impuesto: es el precio final que
+   ya paga el cliente. Internamente (en el carrito y la factura) se separa cuánto de
+   ese precio es base y cuánto es IVA, usando el % de aquí. */
+var impuestosCache = [];
+
+function opcionesImpuestosHTML(selectedId){
+  var html = '<option value="">— Sin IVA —</option>';
+  html += impuestosCache.filter(function(i){ return i.activo || String(i.id)===String(selectedId); })
+    .map(function(i){ return '<option value="'+i.id+'" data-porcentaje="'+i.porcentaje+'">'+i.nombre+' ('+parseFloat(i.porcentaje)+'%)'+(!i.activo?' [inactivo]':'')+'</option>'; }).join('');
+  return html;
+}
+
+async function loadImpuestosDropdowns(){
+  try { impuestosCache = await apiGet('/impuestos'); } catch(e) { console.error('Error cargando impuestos:', e); return; }
+}
+
+function abrirModalImpuestos(){
+  resetImpuestoForm();
+  loadImpuestosLista();
+  openModal('modal-impuestos');
+}
+
+async function loadImpuestosLista(){
+  await loadImpuestosDropdowns();
+  var body = document.getElementById('impuestos-lista-body');
+  if(!impuestosCache.length){
+    body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-light);padding:14px">No hay impuestos registrados.</td></tr>';
+  } else {
+    body.innerHTML = impuestosCache.map(function(i){
+      return '<tr>'
+        + '<td>'+i.nombre+'</td>'
+        + '<td>'+(i.codigo||'—')+'</td>'
+        + '<td>'+parseFloat(i.porcentaje).toFixed(2)+'%</td>'
+        + '<td>'+(i.activo?'<span style="color:var(--green)">Activo</span>':'<span style="color:var(--text-light)">Inactivo</span>')+'</td>'
+        + '<td><button class="btn btn-secondary btn-xs" onclick="editarImpuesto('+i.id+')"><i class="fa-solid fa-pen"></i></button> '
+        + '<button class="btn btn-danger btn-xs" onclick="eliminarImpuesto('+i.id+')"><i class="fa-solid fa-trash"></i></button></td>'
+        + '</tr>';
+    }).join('');
+  }
+  // Refrescar el selector de impuesto del formulario de producto, si está abierto/cargado
+  var selProd = document.getElementById('prod-impuesto');
+  if(selProd){ var v = selProd.value; selProd.innerHTML = opcionesImpuestosHTML(v); selProd.value = v; }
+}
+
+function editarImpuesto(id){
+  var i = impuestosCache.find(function(x){ return String(x.id)===String(id); });
+  if(!i) return;
+  document.getElementById('imp-editing-id').value = i.id;
+  document.getElementById('imp-nombre').value = i.nombre;
+  document.getElementById('imp-codigo').value = i.codigo || '';
+  document.getElementById('imp-porcentaje').value = i.porcentaje;
+}
+
+function resetImpuestoForm(){
+  document.getElementById('imp-editing-id').value = '';
+  document.getElementById('imp-nombre').value = '';
+  document.getElementById('imp-codigo').value = '';
+  document.getElementById('imp-porcentaje').value = '';
+}
+
+async function guardarImpuesto(){
+  var editingId = document.getElementById('imp-editing-id').value;
+  var nombre = document.getElementById('imp-nombre').value.trim();
+  var codigo = document.getElementById('imp-codigo').value.trim();
+  var porcentaje = parseFloat(document.getElementById('imp-porcentaje').value);
+  if(!nombre || isNaN(porcentaje)){ toast('Nombre y porcentaje son obligatorios','error'); return; }
+  try {
+    if(editingId){
+      await apiPut('/impuestos/'+editingId, { nombre: nombre, codigo: codigo, porcentaje: porcentaje, activo: true });
+      toast('Impuesto actualizado','success');
+    } else {
+      await apiPost('/impuestos', { nombre: nombre, codigo: codigo, porcentaje: porcentaje });
+      toast('Impuesto creado','success');
+    }
+    resetImpuestoForm();
+    loadImpuestosLista();
+  } catch(e) { toast('Error: '+e.message,'error'); }
+}
+
+function eliminarImpuesto(id){
+  var i = impuestosCache.find(function(x){ return String(x.id)===String(id); });
+  confirmDlg('Eliminar impuesto', '¿Eliminar "'+(i?i.nombre:id)+'"? Si ya hay productos con este impuesto, se desactivará en vez de borrarse.', async function(){
+    try {
+      var r = await apiDelete('/impuestos/'+id);
+      toast(r.desactivado ? 'Impuesto desactivado (hay productos usándolo)' : 'Impuesto eliminado', 'success');
+      loadImpuestosLista();
+    } catch(e) { toast('Error: '+e.message,'error'); }
+  });
 }
 
 // Selector "Atendido por" del POS (módulo Peluquería). Solo se muestra si el negocio
