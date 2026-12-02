@@ -2939,6 +2939,7 @@ function printTicket(venta){
     y+=0.5;
   }
   addSepStrong();
+  y+=1.3;
   addRow('TOTAL',fmt(venta.total),13,true);
   addSepStrong();
 
@@ -3047,7 +3048,7 @@ function printTicket(venta){
     ivaLines.forEach(function(il){ ar(il.label,fmt(il.valor),9,false); });
     y+=0.5;
   }
-  as2Strong();ar('TOTAL',fmt(venta.total),13,true);as2Strong();
+  as2Strong();y+=1.3;ar('TOTAL',fmt(venta.total),13,true);as2Strong();
   if(venta.abono_orden_servicio&&venta.abono_orden_servicio.length){
     venta.abono_orden_servicio.forEach(function(a){
       al('Abono ('+fmtFechaCaja(a.created_at)+'): '+fmt(a.monto||0)+' - '+(a.metodo_pago||''),9,true,false);
