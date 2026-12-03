@@ -65,9 +65,11 @@
 
   /* Buscador de clientes */
   .tenant-search { position: relative; max-width: 320px; width: 100%; }
-  .tenant-search i { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-light); }
-  .tenant-search input { width: 100%; padding: 8px 10px 8px 30px; border: 1.5px solid var(--border); border-radius: 4px; font-size: 13px; }
+  .tenant-search i.fa-magnifying-glass { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-light); }
+  .tenant-search input { width: 100%; padding: 8px 28px 8px 30px; border: 1.5px solid var(--border); border-radius: 4px; font-size: 13px; }
   .tenant-search input:focus { outline: none; border-color: var(--electric); }
+  .tenant-search-clear { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; color: var(--text-light); font-size: 13px; padding: 4px; display: none; line-height: 1; }
+  .tenant-search-clear:hover { color: var(--red); }
 </style>
 </head>
 <body>
@@ -150,6 +152,7 @@
       <div class="tenant-search">
         <i class="fa-solid fa-magnifying-glass"></i>
         <input type="text" id="tenant-search-input" placeholder="Buscar por nombre del negocio..." oninput="filterTenants()">
+        <button type="button" class="tenant-search-clear" id="tenant-search-clear" onclick="clearTenantSearch()" title="Borrar filtro"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <button class="btn btn-primary" onclick="showForm()"><i class="fa-solid fa-plus"></i> Nuevo Cliente</button>
     </div>
@@ -242,8 +245,16 @@ function updateStats() {
 // normaliza, pero sí mayúsculas/minúsculas) y vuelve a pintar la tabla.
 function filterTenants() {
   const q = (document.getElementById('tenant-search-input').value || '').trim().toLowerCase();
+  document.getElementById('tenant-search-clear').style.display = q ? 'block' : 'none';
   const filtrados = q ? tenants.filter(t => (t.business_name||'').toLowerCase().includes(q)) : tenants;
   renderTable(filtrados);
+}
+
+function clearTenantSearch() {
+  const input = document.getElementById('tenant-search-input');
+  input.value = '';
+  input.focus();
+  filterTenants();
 }
 
 function renderTable(lista) {
