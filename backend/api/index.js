@@ -2733,6 +2733,83 @@ app.delete('/api/saas/tenants/:id', saasAdminAuth, async (req, res) => {
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
+// ================= RESET DE DATOS DE PRUEBA (por tenant) =================
+// Pensado para el momento en que un cliente termina sus pruebas y va a
+// empezar a operar en serio: deja en blanco todo lo transaccional (ventas,
+// productos, clientes, caja, créditos, órdenes, técnicos, catálogos,
+// impuestos) SIN tocar la tabla `configuracion` (nombre, dirección,
+// teléfono, logo, métodos de pago quedan intactos). El cliente POS por
+// defecto ('222222') nunca se borra porque el POS lo necesita para
+// funcionar.
+const TABLAS_RESET = [
+  'venta_productos', 'ventas',
+  'credito_cuotas', 'creditos',
+  'orden_prendas', 'ordenes_servicio',
+  'comision_pos_pagos_ventas', 'comision_tecnico_pagos_prendas',
+  'movimientos_caja', 'caja_sesiones',
+  'productos',
+  'clientes', // se excluye el id '222222' al contar/borrar, ver abajo
+  'tecnicos', 'catalogos', 'impuestos'
+];
+
+// Solo lectura: cuenta cuántos registros hay en cada tabla, para que el
+// admin vea exactamente qué se va a borrar ANTES de autorizar el reset.
+app.get('/api/saas/tenants/:id/preview-reset', saasAdminAuth, async (req, res) => {
+  try {
+    const [[tenant]] = await masterPool.query('SELECT id, business_name, db_name FROM tenants WHERE id=?', [req.params.id]);
+    if (!tenant) return res.status(404).json({ error: 'Tenant no encontrado' });
+
+    const pool = getTenantPool(tenant.db_name);
+    const [[cfg]] = await pool.query('SELECT nombre_negocio, direccion, telefono, (logo IS NOT NULL AND logo<>"") as tiene_logo FROM configuracion LIMIT 1').catch(() => [[null]]);
+
+    const counts = {};
+    for (const tabla of TABLAS_RESET) {
+      try {
+        const where = tabla === 'clientes' ? "WHERE id<>'222222'" : '';
+        const [[r]] = await pool.query(`SELECT COUNT(*) as n FROM ${tabla} ${where}`);
+        counts[tabla] = r.n;
+      } catch (e) {
+        counts[tabla] = null; // tabla inexistente en este tenant (schema viejo) — se omite al resetear
+      }
+    }
+
+    res.json({ tenant: { id: tenant.id, business_name: tenant.business_name, db_name: tenant.db_name }, configuracion: cfg || null, counts });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+// Destructivo: exige repetir el nombre exacto del negocio como confirmación
+// adicional del lado del servidor (no basta con la confirmación del navegador).
+app.post('/api/saas/tenants/:id/reset', saasAdminAuth, async (req, res) => {
+  try {
+    const { confirm_business_name } = req.body;
+    const [[tenant]] = await masterPool.query('SELECT id, business_name, db_name FROM tenants WHERE id=?', [req.params.id]);
+    if (!tenant) return res.status(404).json({ error: 'Tenant no encontrado' });
+    if (String(confirm_business_name||'').trim().toLowerCase() !== String(tenant.business_name).trim().toLowerCase()) {
+      return res.status(400).json({ error: 'El nombre del negocio no coincide. No se borró nada.' });
+    }
+
+    const pool = getTenantPool(tenant.db_name);
+    const resultado = {};
+    for (const tabla of TABLAS_RESET) {
+      try {
+        if (tabla === 'clientes') {
+          const [r] = await pool.query("DELETE FROM clientes WHERE id<>'222222'");
+          resultado[tabla] = r.affectedRows;
+        } else {
+          const [r] = await pool.query(`DELETE FROM ${tabla}`);
+          resultado[tabla] = r.affectedRows;
+        }
+      } catch (e) {
+        resultado[tabla] = 'omitida (' + e.message + ')';
+      }
+    }
+    // Por si acaso el cliente POS por defecto no existiera, se re-asegura.
+    await pool.query("INSERT IGNORE INTO clientes (id, nombre) VALUES ('222222', 'CLIENTE POS')").catch(() => {});
+
+    res.json({ success: true, tenant: tenant.business_name, borrado: resultado });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
 
 const PORT = process.env.PORT || 3005;
 app.listen(PORT, () => console.log(`API POS corriendo en puerto ${PORT}`));

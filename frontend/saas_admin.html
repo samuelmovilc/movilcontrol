@@ -37,6 +37,21 @@
   #auth-overlay { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 100; }
   #auth-box { background: white; padding: 30px; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); text-align: center; width: 300px; border: 1px solid var(--border); }
   #auth-box input { width: 100%; margin: 15px 0; }
+
+  /* Reset de datos de prueba */
+  .reset-overlay { position: fixed; inset: 0; background: rgba(10,22,40,.55); display: flex; align-items: center; justify-content: center; z-index: 200; padding: 20px; }
+  .reset-box { background: #fff; border-radius: var(--radius); width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+  .reset-box-header { background: var(--red); color: #fff; padding: 14px 18px; border-radius: var(--radius) var(--radius) 0 0; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .reset-box-body { padding: 18px; }
+  .reset-section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--text-light); margin: 12px 0 6px; }
+  .reset-section-title:first-child { margin-top: 0; }
+  .reset-counts { list-style: none; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 12.5px; }
+  .reset-counts li { display: contents; }
+  .reset-counts .k { color: var(--text); }
+  .reset-counts .v { font-weight: 700; text-align: right; }
+  .reset-keep { background: var(--electric-pale); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.6; }
+  .reset-confirm-input { width: 100%; margin-top: 6px; border: 1.5px solid var(--red); }
+  .reset-box-footer { padding: 14px 18px; display: flex; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--border); }
 </style>
 </head>
 <body>
@@ -124,6 +139,18 @@
   </div>
 </div>
 
+<!-- Reset de datos de prueba: primero vista previa (SELECT), solo se borra si se confirma -->
+<div class="reset-overlay" id="reset-overlay" style="display:none">
+  <div class="reset-box">
+    <div class="reset-box-header"><i class="fa-solid fa-broom"></i> Reiniciar datos de prueba</div>
+    <div class="reset-box-body" id="reset-box-body">Cargando...</div>
+    <div class="reset-box-footer">
+      <button class="btn btn-danger" onclick="cerrarResetModal()">Cancelar</button>
+      <button class="btn btn-danger" id="reset-confirm-btn" onclick="confirmarReset()" disabled style="opacity:.5"><i class="fa-solid fa-trash"></i> Borrar definitivamente</button>
+    </div>
+  </div>
+</div>
+
 <script>
 let token = localStorage.getItem('saas_admin_token') || '';
 let tenants = [];
@@ -188,6 +215,7 @@ function renderTable() {
           <button class="btn" style="padding: 5px 8px; font-size:11px; background:#25D366; color:#fff; border:none;" onclick="copyWpp('${t.username}', '${t.password}')" title="Copiar Bienvenida Wpp"><i class="fa-brands fa-whatsapp"></i> Wpp</button>
           <button class="btn btn-primary" style="padding: 5px 8px; font-size:11px" onclick='editTenant(${JSON.stringify(t).replace(/'/g, "&apos;")})'><i class="fa-solid fa-pen"></i> Editar</button>
           <button class="btn ${t.is_active ? 'btn-danger' : 'btn-success'}" style="padding: 5px 8px; font-size:11px" onclick="toggleStatus(${t.id}, ${t.is_active})"><i class="fa-solid fa-power-off"></i> ${t.is_active ? 'Desactivar' : 'Activar'}</button>
+          <button class="btn" style="padding: 5px 8px; font-size:11px; background:#f59e0b; color:#fff; border:none;" onclick="abrirResetTenant(${t.id})" title="Dejar en blanco ventas/productos/transacciones de prueba, conservando nombre/dirección/logo"><i class="fa-solid fa-broom"></i> Reset</button>
         </td>
       </tr>
     `;
@@ -330,6 +358,103 @@ function copyWpp(username, password) {
   }).catch(err => {
     alert('Error al copiar: ' + err);
   });
+}
+
+/* ═══ Reset de datos de prueba (previsualizar antes de borrar) ═══ */
+let resetTenantId = null;
+let resetTenantBusinessName = '';
+
+const RESET_LABELS = {
+  ventas: 'Ventas (facturas)',
+  creditos: 'Créditos',
+  ordenes_servicio: 'Órdenes de servicio',
+  movimientos_caja: 'Movimientos de caja (ingresos/egresos)',
+  caja_sesiones: 'Sesiones de caja (aperturas/cierres)',
+  productos: 'Productos',
+  clientes: 'Clientes (se conserva el Cliente POS)',
+  tecnicos: 'Técnicos',
+  catalogos: 'Catálogos guardados',
+  impuestos: 'Impuestos (IVA) configurados'
+};
+
+async function abrirResetTenant(id) {
+  resetTenantId = id;
+  resetTenantBusinessName = '';
+  document.getElementById('reset-overlay').style.display = 'flex';
+  document.getElementById('reset-box-body').innerHTML = 'Consultando datos actuales (solo lectura)...';
+  const btn = document.getElementById('reset-confirm-btn');
+  btn.disabled = true; btn.style.opacity = '.5';
+  btn.innerHTML = '<i class="fa-solid fa-trash"></i> Borrar definitivamente';
+
+  try {
+    const data = await fetchAPI('/' + id + '/preview-reset');
+    if (data.error) { document.getElementById('reset-box-body').innerHTML = '<p style="color:var(--red)">Error: '+data.error+'</p>'; return; }
+
+    resetTenantBusinessName = data.tenant.business_name;
+    const cfg = data.configuracion || {};
+    const countsHtml = Object.keys(RESET_LABELS).map(function(k){
+      const n = data.counts[k];
+      return '<li><span class="k">'+RESET_LABELS[k]+'</span><span class="v">'+(n===null?'—':n)+'</span></li>';
+    }).join('');
+
+    document.getElementById('reset-box-body').innerHTML = `
+      <p style="margin-bottom:4px"><b>Negocio:</b> ${data.tenant.business_name}</p>
+      <p style="color:var(--text-light);font-size:12px;margin-bottom:10px"><b>Base de datos:</b> ${data.tenant.db_name}</p>
+
+      <div class="reset-section-title">Se conserva (no se toca)</div>
+      <div class="reset-keep">
+        <b>Nombre:</b> ${cfg.nombre_negocio || '—'}<br>
+        <b>Dirección:</b> ${cfg.direccion || '—'}<br>
+        <b>Teléfono:</b> ${cfg.telefono || '—'}<br>
+        <b>Logo:</b> ${cfg.tiene_logo ? 'Sí tiene' : 'No tiene'}
+      </div>
+
+      <div class="reset-section-title">Se borrará para siempre (no se puede deshacer)</div>
+      <ul class="reset-counts">${countsHtml}</ul>
+
+      <div class="reset-section-title">Confirmar</div>
+      <p style="font-size:12.5px">Para borrar, escribe exactamente el nombre del negocio: <b>${data.tenant.business_name}</b></p>
+      <input type="text" id="reset-confirm-input" class="reset-confirm-input" placeholder="Escribe el nombre exacto" oninput="checkResetConfirmInput()" autocomplete="off">
+    `;
+  } catch(e) {
+    document.getElementById('reset-box-body').innerHTML = '<p style="color:var(--red)">Error de red: '+e.message+'</p>';
+  }
+}
+
+function checkResetConfirmInput() {
+  const input = document.getElementById('reset-confirm-input');
+  const ok = input && input.value.trim().toLowerCase() === resetTenantBusinessName.trim().toLowerCase();
+  const btn = document.getElementById('reset-confirm-btn');
+  btn.disabled = !ok;
+  btn.style.opacity = ok ? '1' : '.5';
+}
+
+function cerrarResetModal() {
+  document.getElementById('reset-overlay').style.display = 'none';
+  resetTenantId = null;
+  resetTenantBusinessName = '';
+}
+
+async function confirmarReset() {
+  if (!resetTenantId) return;
+  const input = document.getElementById('reset-confirm-input');
+  const btn = document.getElementById('reset-confirm-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Borrando...';
+  try {
+    const data = await fetchAPI('/' + resetTenantId + '/reset', { method: 'POST', body: JSON.stringify({ confirm_business_name: input ? input.value : '' }) });
+    if (data.error) {
+      alert('Error: ' + data.error);
+      btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-trash"></i> Borrar definitivamente';
+      return;
+    }
+    alert('Listo. Se reinició "' + data.tenant + '". Nombre, dirección y logo quedaron intactos. Ya puede empezar a operar en serio.');
+    cerrarResetModal();
+    loadTenants();
+  } catch(e) {
+    alert('Error de red: ' + e.message);
+    btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-trash"></i> Borrar definitivamente';
+  }
 }
 </script>
 </body>
