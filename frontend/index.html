@@ -271,6 +271,20 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
     height: auto;
   }
   .pos-left { width: 100%; flex: none; }
+  /* En escritorio .pos-left .card usa height:100% + .tbl-wrap usa flex:1 para
+     repartirse el panel dividido de altura fija (ver .pos-layout arriba, que
+     en desktop usa height:calc(100vh - 82px)). En móvil .pos-layout pasa a
+     height:auto (una sola columna que crece con el contenido), pero esas dos
+     reglas de desktop seguían aplicando igual porque nada las pisaba aquí:
+     el resultado es que la tarjeta y la tabla de productos intentaban
+     "llenar el 100%" de un contenedor sin alto definido, y la lista de
+     productos quedaba atrapada en su propio scroll interno en vez de dejar
+     que la página completa siguiera bajando — por eso con muchos productos
+     el scroll se sentía "pegado". Aquí se anula ese alto/flex heredado para
+     que la tabla crezca con su contenido real, igual que el resto de la página.
+  */
+  .pos-left .card { height: auto; }
+  #module-pos .tbl-wrap:not(.tbl-wrap-capped) { flex: none; }
   .search-bar { flex-wrap: wrap; }
   .search-bar #pos-search { flex: 1 1 100%; }
   .search-bar #barcode-input { flex: 1 1 auto; width: auto; min-width: 0; }
