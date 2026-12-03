@@ -681,7 +681,13 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
   padding: 14px 16px; box-shadow: var(--shadow); position: relative; overflow: hidden;
 }
 .parque-kpi::before { content:''; position:absolute; top:0; left:0; width:4px; height:100%; background: linear-gradient(180deg,var(--electric),var(--electric-mid)); }
-.parque-kpi-icon { width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 15px; color: #fff; margin-bottom: 8px; }
+.parque-kpi-icon { width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; color: #fff; margin-bottom: 9px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+.parque-hero-icon {
+  width: 46px; height: 46px; border-radius: 50%; flex-shrink: 0;
+  background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.28);
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 20px;
+}
 .parque-kpi-value { font-size: 24px; font-weight: 800; color: var(--text); line-height: 1.1; }
 .parque-kpi-label { font-size: 11px; font-weight: 700; color: var(--text-light); text-transform: uppercase; letter-spacing: .4px; margin-top: 4px; }
 
@@ -742,7 +748,7 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
     <button class="tab-btn" onclick="showModule('liquidaciontecnicos')" id="tab-liquidaciontecnicos"><i class="fa-solid fa-user-clock"></i> Liquidación Técnicos</button>
     <button class="tab-btn" onclick="showModule('egresos')" id="tab-egresos"><i class="fa-solid fa-money-bill-transfer"></i> Egresos</button>
     <button class="tab-btn" onclick="showModule('peluqueria')" id="tab-peluqueria"><i class="fa-solid fa-scissors"></i> Peluquería</button>
-    <button class="tab-btn" onclick="showModule('parque')" id="tab-parque"><i class="fa-solid fa-person-falling-burst"></i> Parque</button>
+    <button class="tab-btn" onclick="showModule('parque')" id="tab-parque"><i class="fa-solid fa-ferris-wheel"></i> Parque</button>
     <button class="tab-btn" onclick="showModule('config')" id="tab-config"><i class="fa-solid fa-gear"></i> Config</button>
   </nav>
   <button class="btn-salir" onclick="salir()"><i class="fa-solid fa-right-from-bracket"></i> Salir</button>
@@ -1496,6 +1502,7 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
 <main class="module" id="module-parque">
   <div class="parque-hero">
     <div class="parque-hero-left">
+      <div class="parque-hero-icon" id="parque-hero-icon"><i class="fa-solid fa-ferris-wheel"></i></div>
       <img id="parque-logo" src="" alt="Logo" style="display:none">
       <div>
         <div class="parque-hero-title" id="parque-biz-name">Panel del Parque</div>
@@ -1523,17 +1530,17 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
 
   <div class="parque-kpis">
     <div class="parque-kpi">
-      <div class="parque-kpi-icon" style="background:linear-gradient(135deg,var(--electric),var(--electric-mid))"><i class="fa-solid fa-ticket"></i></div>
+      <div class="parque-kpi-icon" style="background:linear-gradient(135deg,var(--electric),var(--electric-mid));box-shadow:0 4px 14px rgba(2,132,199,.35)"><i class="fa-solid fa-ticket"></i></div>
       <div class="parque-kpi-value" id="parque-kpi-cantidad">0</div>
       <div class="parque-kpi-label">Servicios liquidados</div>
     </div>
     <div class="parque-kpi">
-      <div class="parque-kpi-icon" style="background:linear-gradient(135deg,var(--green),var(--green-dark))"><i class="fa-solid fa-sack-dollar"></i></div>
+      <div class="parque-kpi-icon" style="background:linear-gradient(135deg,var(--green),var(--green-dark));box-shadow:0 4px 14px rgba(0,184,107,.35)"><i class="fa-solid fa-sack-dollar"></i></div>
       <div class="parque-kpi-value" id="parque-kpi-total">$0</div>
       <div class="parque-kpi-label">Total facturado</div>
     </div>
     <div class="parque-kpi">
-      <div class="parque-kpi-icon" style="background:linear-gradient(135deg,var(--yellow),#d97706)"><i class="fa-solid fa-crown"></i></div>
+      <div class="parque-kpi-icon" style="background:linear-gradient(135deg,var(--yellow),#d97706);box-shadow:0 4px 14px rgba(245,158,11,.35)"><i class="fa-solid fa-crown"></i></div>
       <div class="parque-kpi-value" id="parque-kpi-top" style="font-size:15.5px">—</div>
       <div class="parque-kpi-label">Servicio más vendido</div>
     </div>
@@ -7410,7 +7417,14 @@ function setParqueRango(tipo){
 async function loadParqueDashboard(){
   var cfg = configCache || {};
   var logoEl = document.getElementById('parque-logo');
-  if(cfg.logo){ logoEl.src = cfg.logo; logoEl.style.display='inline-block'; } else { logoEl.style.display='none'; }
+  var heroIconEl = document.getElementById('parque-hero-icon');
+  if(cfg.logo){
+    logoEl.src = cfg.logo; logoEl.style.display='inline-block';
+    if(heroIconEl) heroIconEl.style.display='none';
+  } else {
+    logoEl.style.display='none';
+    if(heroIconEl) heroIconEl.style.display='flex';
+  }
   document.getElementById('parque-biz-name').innerText = cfg.nombre_negocio || 'Panel del Parque';
 
   if(!parqueClockInterval) parqueClockInterval = setInterval(updateParqueClock, 1000);
