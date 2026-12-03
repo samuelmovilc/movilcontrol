@@ -7469,6 +7469,27 @@ function renderParqueChart(servicios){
   var labels = servicios.map(function(s){ return s.nombre; });
   var valores = servicios.map(function(s){ return parseFloat(s.cantidad) || 0; });
   if(parqueChartInstance){ parqueChartInstance.destroy(); parqueChartInstance = null; }
+
+  // Plugin propio (sin dependencias externas) que dibuja la cantidad encima de
+  // cada barra siempre visible, sin necesidad de pasar el cursor por encima.
+  var etiquetasCantidad = {
+    id: 'parqueEtiquetasCantidad',
+    afterDatasetsDraw: function(chart){
+      var ctx = chart.ctx;
+      ctx.save();
+      ctx.fillStyle = '#0A1628';
+      ctx.font = "bold 11px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      chart.getDatasetMeta(0).data.forEach(function(bar, i){
+        var val = valores[i];
+        if(val === undefined || val === null) return;
+        ctx.fillText(String(Math.round(val)), bar.x, bar.y - 4);
+      });
+      ctx.restore();
+    }
+  };
+
   parqueChartInstance = new Chart(canvas.getContext('2d'), {
     type: 'bar',
     data: {
@@ -7486,12 +7507,25 @@ function renderParqueChart(servicios){
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
+      layout: { padding: { top: 18 } },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            // Al pasar el cursor: cantidad y el valor en dinero (total) de ese servicio.
+            label: function(ctx){
+              var s = servicios[ctx.dataIndex] || {};
+              return ['Cantidad: '+Math.round(s.cantidad||0), 'Total: '+fmt(s.total||0)];
+            }
+          }
+        }
+      },
       scales: {
         y: { beginAtZero: true, ticks: { precision: 0 } },
         x: { ticks: { autoSkip: false, maxRotation: 30, minRotation: 0 } }
       }
-    }
+    },
+    plugins: [etiquetasCantidad]
   });
 }
 
