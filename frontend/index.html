@@ -1654,6 +1654,17 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
     </div>
   </div>
 </div>
+<!-- Aviso para imprimir boletos individuales de servicios (solo módulo Park) -->
+<div class="modal-overlay" id="modal-boletos">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header"><span><i class="fa-solid fa-ticket"></i> Boletos de servicio</span><button class="modal-close" onclick="closeModal('modal-boletos')"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="modal-body" id="modal-boletos-body"></div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="imprimirBoletosServicios(currentSaleForReprint)"><i class="fa-solid fa-print"></i> Imprimir Boletos</button>
+      <button class="btn btn-secondary" onclick="closeModal('modal-boletos')">Cerrar</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="modal-producto">
   <div class="modal">
     <div class="modal-header"><span id="modal-prod-title"><i class="fa-solid fa-plus"></i> Nuevo Producto</span><button class="modal-close" onclick="closeModal('modal-producto')"><i class="fa-solid fa-xmark"></i></button></div>
@@ -2525,7 +2536,8 @@ function addToCart(id){
   if(ex){if(ex.cantidad>=p.stock){toast('Stock máximo','error');return}ex.cantidad++;calcularIvaLinea(ex);}
   else {
     var item={codigo:p.id,nombre:p.nombre,cantidad:1,precioUnitario:parseFloat(p.precio_venta),subtotal:parseFloat(p.precio_venta),
-      impuestoId:p.impuesto_id||null,impuestoNombre:p.impuesto_nombre||null,impuestoPorcentaje:parseFloat(p.impuesto_porcentaje)||0};
+      impuestoId:p.impuesto_id||null,impuestoNombre:p.impuesto_nombre||null,impuestoPorcentaje:parseFloat(p.impuesto_porcentaje)||0,
+      categoria:p.categoria||''};
     calcularIvaLinea(item);
     cart.push(item);
   }
@@ -2915,6 +2927,7 @@ async function processSale(){
       var venta=await apiPost('/ventas', body);
       currentSaleForReprint={folio:folio,fecha:localDateStr(now),hora:now.toTimeString().slice(0,8),cliente:cliente,cliente_id:cliente.split(' - ')[0].trim(),observaciones:obs,metodoPago:metodosStr,metodosPago:payRows,total:total,cambio:cambio,subtotal:ventaSubtotal,iva_total:ventaIvaTotal,productos:cart.map(function(c){return Object.assign({},c)})};
       printTicket(currentSaleForReprint);
+      mostrarAvisoBoletos(currentSaleForReprint);
       clearCart();document.getElementById('pos-obs').value='';
       creditoPlanConfirmado = null; // Limpiar plan
       posImportedPlanId = null;
@@ -3223,6 +3236,167 @@ function printTicket(venta){
   doc2.save(fname);
   toast('PDF generado: '+fname,'success',3000);
 }
+
+// ════════════════════════════════
+// BOLETOS DE SERVICIO (módulo Park) — un boleto físico por cada unidad de
+// servicio vendida (ej: 2x "Mega trampolín 20min" = 2 boletos), para entregar
+// a cada persona que va a usar la atracción. Es independiente de la factura
+// normal (printTicket): no la reemplaza ni la modifica.
+// ════════════════════════════════
+
+// Detecta el formato real de una imagen data-URI (PNG/JPEG/WEBP). Copia local
+// e independiente de la que usa printTicket(), para no tocar esa función.
+function detectarFormatoImagenBoleto(dataUri){
+  var m=/^data:image\/(png|jpe?g|webp)/i.exec(dataUri||'');
+  if(!m)return 'PNG';
+  var t=m[1].toLowerCase();
+  if(t==='jpg'||t==='jpeg')return 'JPEG';
+  if(t==='webp')return 'WEBP';
+  return 'PNG';
+}
+
+// Filtra, de los productos de una venta, solo los que son de categoría
+// SERVICIOS (mismo criterio que usa el backend: LOWER(TRIM(categoria))==='servicios').
+function serviciosDeVenta(venta){
+  var prods=(venta&&(venta.productos||venta.venta_productos))||[];
+  return prods.filter(function(p){
+    var cat=(p.categoria||'').toString().trim().toLowerCase();
+    return cat==='servicios';
+  });
+}
+
+// Código corto y único por boleto (folio + código del producto + número de
+// unidad), usado como texto y como valor del código de barras.
+function generarCodigoBoleto(folio,codigoProducto,n){
+  var base=String(folio||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase();
+  var prod=String(codigoProducto||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase();
+  return base+'-'+prod+'-'+String(n).padStart(2,'0');
+}
+
+// Si el tenant tiene el módulo Park activo y la venta incluye al menos un
+// servicio, muestra el modal preguntando si se quieren imprimir los boletos.
+// Para cualquier otro tenant (o venta sin servicios) no hace absolutamente nada.
+function mostrarAvisoBoletos(venta){
+  try{
+    var mods=JSON.parse(localStorage.getItem('saas_modules')||'{}');
+    if(mods['parque']!==true)return;
+    var servicios=serviciosDeVenta(venta);
+    if(!servicios.length)return;
+    var totalBoletos=servicios.reduce(function(s,p){return s+Math.max(1,Math.round(parseFloat(p.cantidad||1)))},0);
+    var det=servicios.map(function(p){return '• '+p.nombre+' x '+fmtCant(p.cantidad)}).join('<br>');
+    document.getElementById('modal-boletos-body').innerHTML=
+      '<p style="margin-bottom:10px">Esta venta incluye <b>'+totalBoletos+'</b> boleto(s) de servicio:</p>'+
+      '<div style="background:var(--surface2);border-radius:8px;padding:10px 14px;font-size:13px;line-height:1.7">'+det+'</div>'+
+      '<p style="margin-top:12px;font-size:12.5px;color:var(--text-light)">Imprime y entrega un boleto a cada persona que va a usar la atracción.</p>';
+    openModal('modal-boletos');
+  }catch(e){ console.warn('No se pudo evaluar boletos de servicio:',e); }
+}
+
+// Dibuja un boleto individual en el jsPDF dado, empezando en y=margin. Devuelve
+// la posición final en Y (usada para medir el alto exacto que necesita la página).
+// conBarcode=false se usa solo en la pasada de medición (más rápido, sin generar
+// el canvas del código de barras todavía).
+function renderBoleto(doc,b,venta,cfg,nombreNeg,pw,margin,cw,lineH,conBarcode){
+  var y=margin;
+  function center(text,size,bold){
+    doc.setFontSize(size);doc.setFont('helvetica',bold?'bold':'normal');doc.setTextColor(0);
+    var lines=doc.splitTextToSize(String(text==null?'':text),cw);
+    lines.forEach(function(t){ doc.text(t,(pw-doc.getTextWidth(t))/2,y); y+=lineH*(size/8); });
+  }
+  function left(text,size,bold){
+    doc.setFontSize(size);doc.setFont('helvetica',bold?'bold':'normal');doc.setTextColor(0);
+    var lines=doc.splitTextToSize(String(text==null?'':text),cw);
+    lines.forEach(function(t){ doc.text(t,margin,y); y+=lineH*(size/8); });
+  }
+  function sep(){
+    doc.setLineDashPattern([1,1],0);doc.setDrawColor(0);doc.setLineWidth(0.2);
+    doc.line(margin,y,pw-margin,y); y+=3;
+  }
+
+  if(cfg.logo){
+    try{
+      var imgW=32,imgH=12,imgX=(pw-imgW)/2;
+      doc.addImage(cfg.logo,detectarFormatoImagenBoleto(cfg.logo),imgX,y,imgW,imgH,undefined,'FAST');
+      y+=imgH+3;
+    }catch(e){ console.warn('No se pudo agregar el logo al boleto:',e); }
+  }
+  center(String(nombreNeg).toUpperCase(),11,true);
+  y+=1; sep();
+  center('BOLETO DE SERVICIO',10,true);
+  y+=2;
+  center(b.nombre,13,true);
+  y+=2;
+  center('Boleto '+b.numero+' de '+b.total,10,false);
+  y+=1.5; sep();
+  left('Fecha: '+fmtFechaCaja(venta.fecha)+' '+(venta.hora||''),9,false);
+  left('Folio: '+(venta.folio||''),9,false);
+  y+=1.5; sep();
+
+  if(conBarcode){
+    try{
+      var canvas=document.createElement('canvas');
+      JsBarcode(canvas,b.codigo,{format:'CODE128',displayValue:false,height:28,margin:0});
+      var imgData=canvas.toDataURL('image/png',1.0);
+      var bcW=cw*0.85,bcH=14,bcX=(pw-bcW)/2;
+      doc.addImage(imgData,'PNG',bcX,y,bcW,bcH);
+      y+=bcH+2;
+    }catch(e){ console.warn('No se pudo generar el código de barras del boleto:',e); y+=16; }
+  }else{
+    y+=16; // mismo espacio reservado en la pasada de medición, aunque no se dibuje el código aún
+  }
+  center(b.codigo,9,true);
+  y+=2;
+  center('Válido para un solo ingreso',8,false);
+  y+=margin;
+  return y;
+}
+
+// Genera un PDF con un boleto por cada unidad de servicio vendida (una página
+// por boleto, mismo ancho de papel configurado para la factura). No requiere
+// tocar la venta ya registrada ni el backend: todo se arma con los datos que
+// ya están en memoria desde el checkout.
+function imprimirBoletosServicios(venta){
+  var servicios=serviciosDeVenta(venta);
+  if(!servicios.length){ toast('Esta venta no tiene servicios para generar boletos','error'); return; }
+
+  var jsPDF=window.jspdf?window.jspdf.jsPDF:(window.jsPDF||null);
+  if(!jsPDF){ toast('Error: jsPDF no cargó. Revisa tu conexión.','error'); return; }
+
+  var cfg=configCache;
+  var nombreNeg=cfg.nombre_negocio||cfg.nombreNegocio||'ControlMovil';
+  var tamanoTicketCfg=cfg.tamano_ticket||cfg.tamanoTicket||'80mm';
+  var pw={'58mm':58,'80mm':80,'110mm':110}[tamanoTicketCfg]||80;
+  var margin=4,cw=pw-margin*2,lineH=4.5;
+
+  var boletos=[];
+  servicios.forEach(function(p){
+    var cant=Math.max(1,Math.round(parseFloat(p.cantidad||1)));
+    for(var i=1;i<=cant;i++){
+      boletos.push({
+        nombre:p.nombre||'',
+        numero:i,
+        total:cant,
+        codigo:generarCodigoBoleto(venta.folio,p.codigo||p.producto_id||'',i)
+      });
+    }
+  });
+
+  var doc=null;
+  boletos.forEach(function(b,idx){
+    var measureDoc=new jsPDF({unit:'mm',format:[pw,200],orientation:'portrait'});
+    var yFinal=renderBoleto(measureDoc,b,venta,cfg,nombreNeg,pw,margin,cw,lineH,false);
+    var finalH=yFinal+2;
+    if(idx===0){ doc=new jsPDF({unit:'mm',format:[pw,finalH],orientation:'portrait'}); }
+    else{ doc.addPage([pw,finalH]); }
+    renderBoleto(doc,b,venta,cfg,nombreNeg,pw,margin,cw,lineH,true);
+  });
+
+  var fname=(venta.folio||'boletos')+'_Boletos.pdf';
+  doc.save(fname);
+  closeModal('modal-boletos');
+  toast(boletos.length+' boleto(s) generado(s): '+fname,'success',4000);
+}
+
 function reprintTicket(){
   if(!currentSaleForReprint)return;
   var v=currentSaleForReprint;
