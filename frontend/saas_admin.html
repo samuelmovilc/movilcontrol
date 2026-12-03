@@ -52,6 +52,22 @@
   .reset-keep { background: var(--electric-pale); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.6; }
   .reset-confirm-input { width: 100%; margin-top: 6px; border: 1.5px solid var(--red); }
   .reset-box-footer { padding: 14px 18px; display: flex; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--border); }
+
+  /* Tarjetas de resumen (activos/inactivos) */
+  .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap: 15px; margin-bottom: 20px; }
+  .stat-tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); display: flex; align-items: center; gap: 12px; }
+  .stat-tile .icon { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 17px; color: #fff; flex-shrink: 0; }
+  .stat-tile.activos .icon { background: var(--green); }
+  .stat-tile.inactivos .icon { background: var(--red); }
+  .stat-tile.total .icon { background: var(--electric); }
+  .stat-tile .n { font-size: 24px; font-weight: 800; line-height: 1; }
+  .stat-tile .lbl { font-size: 11px; font-weight: 700; color: var(--text-light); text-transform: uppercase; letter-spacing: .4px; margin-top: 3px; }
+
+  /* Buscador de clientes */
+  .tenant-search { position: relative; max-width: 320px; width: 100%; }
+  .tenant-search i { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-light); }
+  .tenant-search input { width: 100%; padding: 8px 10px 8px 30px; border: 1.5px solid var(--border); border-radius: 4px; font-size: 13px; }
+  .tenant-search input:focus { outline: none; border-color: var(--electric); }
 </style>
 </head>
 <body>
@@ -113,12 +129,31 @@
     </div>
   </div>
 
+  <div class="stats-row">
+    <div class="stat-tile total">
+      <div class="icon"><i class="fa-solid fa-building"></i></div>
+      <div><div class="n" id="stat-total-count">0</div><div class="lbl">Total clientes</div></div>
+    </div>
+    <div class="stat-tile activos">
+      <div class="icon"><i class="fa-solid fa-circle-check"></i></div>
+      <div><div class="n" id="stat-activos-count">0</div><div class="lbl">Activos</div></div>
+    </div>
+    <div class="stat-tile inactivos">
+      <div class="icon"><i class="fa-solid fa-circle-xmark"></i></div>
+      <div><div class="n" id="stat-inactivos-count">0</div><div class="lbl">Inactivos</div></div>
+    </div>
+  </div>
+
   <div class="card">
-    <div style="display:flex; justify-content:space-between; align-items:center">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:15px; flex-wrap:wrap">
       <h3>Clientes Registrados</h3>
+      <div class="tenant-search">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="text" id="tenant-search-input" placeholder="Buscar por nombre del negocio..." oninput="filterTenants()">
+      </div>
       <button class="btn btn-primary" onclick="showForm()"><i class="fa-solid fa-plus"></i> Nuevo Cliente</button>
     </div>
-    
+
     <div style="overflow-x: auto;">
       <table id="tenants-table">
         <thead>
@@ -189,14 +224,37 @@ async function fetchAPI(url, options = {}) {
 async function loadTenants() {
   try {
     tenants = await fetchAPI('');
-    renderTable();
+    updateStats();
+    filterTenants();
   } catch(e) { console.error(e); }
 }
 
-function renderTable() {
+// Cuenta activos/inactivos sobre el total de clientes (independiente del
+// filtro de búsqueda, para que siempre refleje el panorama completo).
+function updateStats() {
+  const activos = tenants.filter(t => t.is_active).length;
+  document.getElementById('stat-total-count').innerText = tenants.length;
+  document.getElementById('stat-activos-count').innerText = activos;
+  document.getElementById('stat-inactivos-count').innerText = tenants.length - activos;
+}
+
+// Filtra por nombre del negocio (sin distinguir mayúsculas/acentos no se
+// normaliza, pero sí mayúsculas/minúsculas) y vuelve a pintar la tabla.
+function filterTenants() {
+  const q = (document.getElementById('tenant-search-input').value || '').trim().toLowerCase();
+  const filtrados = q ? tenants.filter(t => (t.business_name||'').toLowerCase().includes(q)) : tenants;
+  renderTable(filtrados);
+}
+
+function renderTable(lista) {
+  lista = lista || tenants;
   const tbody = document.querySelector('#tenants-table tbody');
   tbody.innerHTML = '';
-  tenants.forEach(t => {
+  if (!lista.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-light);padding:20px">Sin resultados</td></tr>';
+    return;
+  }
+  lista.forEach(t => {
     let mods = Object.entries(t.modules || {}).filter(m => m[1]).map(m => m[0]).join(', ');
     let status = t.is_active ? '<span class="badge active">Activo</span>' : '<span class="badge inactive">Inactivo</span>';
     let end = t.end_date ? new Date(t.end_date).toLocaleDateString() : 'Ilimitada';
