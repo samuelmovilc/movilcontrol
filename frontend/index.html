@@ -688,6 +688,20 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
 .parque-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
 @media (min-width: 980px) { .parque-grid-2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; } }
 .parque-empty { text-align: center; padding: 24px; color: var(--text-light); font-size: 12.5px; }
+@media(max-width:900px){
+  /* En móvil .main-content ya baja su padding a 10px (ver reglas generales más
+     abajo); eso deja la tarjeta degradada y las tarjetas KPI casi pegadas a la
+     orilla de la pantalla. Se le da a Parque un respiro extra propio, sin tocar
+     el padding general de .main-content (que usan todos los demás módulos). */
+  #module-parque { padding-left: 6px; padding-right: 6px; }
+  .parque-hero { padding: 15px 16px; gap: 12px; }
+  .parque-kpis { grid-template-columns: repeat(2,1fr); gap: 10px; }
+}
+@media(max-width:480px){
+  .parque-hero { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .parque-hero-clock, .parque-hero-date { text-align: left; }
+  .parque-kpis { grid-template-columns: 1fr; }
+}
 </style>
 
 </head>
