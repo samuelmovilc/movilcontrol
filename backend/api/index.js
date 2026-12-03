@@ -7,14 +7,34 @@ const jwt        = require('jsonwebtoken');
 
 const app = express();
 
+// ── VARIABLES DE ENTORNO OBLIGATORIAS (sin valores de respaldo) ──
+// El repositorio es público: nunca debe quedar aquí un valor real de
+// credencial. Si falta alguna variable en Vercel, preferimos que la app
+// falle de forma ruidosa a que arranque usando un secreto expuesto.
+function requireEnv(name) {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(
+      `Falta la variable de entorno ${name}. Configúrala en Vercel ` +
+      `(Settings → Environment Variables) y vuelve a desplegar.`
+    );
+  }
+  return value;
+}
+
+const DB_HOST     = requireEnv('DB_HOST');
+const DB_USER     = requireEnv('DB_USER');
+const DB_PASSWORD = requireEnv('DB_PASSWORD');
+const JWT_SECRET  = requireEnv('JWT_SECRET');
+const ADMIN_TOKEN = requireEnv('ADMIN_TOKEN');
 
 // ── SAAS MASTER POOL ──
 const masterPool = mysql.createPool({
-  host:            process.env.DB_HOST     || '89.117.56.39',
+  host:            DB_HOST,
   port:            parseInt(process.env.DB_PORT) || 3308,
   database:        'saas_master',
-  user:            process.env.DB_USER     || 'pos_user',
-  password:        process.env.DB_PASSWORD || 'Pap3l3r!4#S3cur3_2026',
+  user:            DB_USER,
+  password:        DB_PASSWORD,
   waitForConnections: true,
   connectionLimit: 10,
   charset:         'utf8mb4'
@@ -26,11 +46,11 @@ const tenantPools = new Map();
 function getTenantPool(dbName) {
   if (!tenantPools.has(dbName)) {
     const pool = mysql.createPool({
-      host:            process.env.DB_HOST     || '89.117.56.39',
+      host:            DB_HOST,
       port:            parseInt(process.env.DB_PORT) || 3308,
       database:        dbName,
-      user:            process.env.DB_USER     || 'pos_user',
-      password:        process.env.DB_PASSWORD || 'Pap3l3r!4#S3cur3_2026',
+      user:            DB_USER,
+      password:        DB_PASSWORD,
       waitForConnections: true,
       connectionLimit: 10,
       charset:         'utf8mb4'
@@ -39,7 +59,6 @@ function getTenantPool(dbName) {
   }
   return tenantPools.get(dbName);
 }
-const JWT_SECRET = process.env.JWT_SECRET || 'CaribePOS_Super_Secret_2026';
 
 // ── MIDDLEWARE SAAS ──
 const tenantAuth = async (req, res, next) => {
@@ -2456,8 +2475,7 @@ app.get('/api/catalogos/:slug', async (req, res) => {
 // ════════════════════════════════
 const saasAdminAuth = (req, res, next) => {
   const token = req.headers['x-admin-token'];
-  const adminToken = process.env.ADMIN_TOKEN || 'CaribeAdminSaaS2026!';
-  if (token !== adminToken) return res.status(403).json({ error: 'No autorizado' });
+  if (token !== ADMIN_TOKEN) return res.status(403).json({ error: 'No autorizado' });
   next();
 };
 
@@ -2478,16 +2496,16 @@ app.post('/api/saas/tenants', saasAdminAuth, async (req, res) => {
     
     // Create DB dynamically for the new tenant
     await masterPool.query(`CREATE DATABASE IF NOT EXISTS ${db_name};`);
-    await masterPool.query(`GRANT ALL PRIVILEGES ON ${db_name}.* TO 'pos_user'@'%';`);
+    await masterPool.query(`GRANT ALL PRIVILEGES ON ${db_name}.* TO '${DB_USER}'@'%';`);
     await masterPool.query('FLUSH PRIVILEGES;');
-    
+
     // Create the basic tables for this new tenant
     const tPool = mysql.createPool({
-      host:            process.env.DB_HOST     || '89.117.56.39',
+      host:            DB_HOST,
       port:            parseInt(process.env.DB_PORT) || 3308,
       database:        db_name,
-      user:            process.env.DB_USER     || 'pos_user',
-      password:        process.env.DB_PASSWORD || 'Pap3l3r!4#S3cur3_2026',
+      user:            DB_USER,
+      password:        DB_PASSWORD,
       waitForConnections: true,
       connectionLimit: 5
     });
