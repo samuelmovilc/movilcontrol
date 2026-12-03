@@ -484,6 +484,9 @@ async function abrirResetTenant(id) {
       <div class="reset-section-title">Confirmar</div>
       <p style="font-size:12.5px">Para borrar, escribe exactamente el nombre del negocio: <b>${data.tenant.business_name}</b></p>
       <input type="text" id="reset-confirm-input" class="reset-confirm-input" placeholder="Escribe el nombre exacto" oninput="checkResetConfirmInput()" autocomplete="off">
+
+      <p style="font-size:12.5px;margin-top:10px">PIN de seguridad (distinto de tu clave de entrada al panel):</p>
+      <input type="password" id="reset-pin-input" class="reset-confirm-input" placeholder="PIN" oninput="checkResetConfirmInput()" autocomplete="off">
     `;
   } catch(e) {
     document.getElementById('reset-box-body').innerHTML = '<p style="color:var(--red)">Error de red: '+e.message+'</p>';
@@ -492,7 +495,10 @@ async function abrirResetTenant(id) {
 
 function checkResetConfirmInput() {
   const input = document.getElementById('reset-confirm-input');
-  const ok = input && input.value.trim().toLowerCase() === resetTenantBusinessName.trim().toLowerCase();
+  const pinInput = document.getElementById('reset-pin-input');
+  const nombreOk = input && input.value.trim().toLowerCase() === resetTenantBusinessName.trim().toLowerCase();
+  const pinOk = pinInput && pinInput.value.trim().length > 0;
+  const ok = nombreOk && pinOk;
   const btn = document.getElementById('reset-confirm-btn');
   btn.disabled = !ok;
   btn.style.opacity = ok ? '1' : '.5';
@@ -507,11 +513,12 @@ function cerrarResetModal() {
 async function confirmarReset() {
   if (!resetTenantId) return;
   const input = document.getElementById('reset-confirm-input');
+  const pinInput = document.getElementById('reset-pin-input');
   const btn = document.getElementById('reset-confirm-btn');
   btn.disabled = true;
   btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Borrando...';
   try {
-    const data = await fetchAPI('/' + resetTenantId + '/reset', { method: 'POST', body: JSON.stringify({ confirm_business_name: input ? input.value : '' }) });
+    const data = await fetchAPI('/' + resetTenantId + '/reset', { method: 'POST', body: JSON.stringify({ confirm_business_name: input ? input.value : '', reset_pin: pinInput ? pinInput.value : '' }) });
     if (data.error) {
       alert('Error: ' + data.error);
       btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-trash"></i> Borrar definitivamente';

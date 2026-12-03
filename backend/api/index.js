@@ -2781,7 +2781,20 @@ app.get('/api/saas/tenants/:id/preview-reset', saasAdminAuth, async (req, res) =
 // adicional del lado del servidor (no basta con la confirmación del navegador).
 app.post('/api/saas/tenants/:id/reset', saasAdminAuth, async (req, res) => {
   try {
-    const { confirm_business_name } = req.body;
+    // Segunda clave, independiente del token del panel admin: aunque alguien
+    // entre al panel (sesión abierta, token filtrado, etc.) no puede borrar
+    // datos de un tenant sin conocer también este PIN. A propósito NO tiene
+    // valor por defecto (el repo es público): si no se configuró la variable
+    // de entorno RESET_PIN en el servidor, esta función queda deshabilitada
+    // en vez de caer en una clave "de fábrica" visible en el código.
+    const RESET_PIN = process.env.RESET_PIN;
+    if (!RESET_PIN) {
+      return res.status(500).json({ error: 'RESET_PIN no está configurado en el servidor (variable de entorno). Configúralo en Vercel antes de usar esta función.' });
+    }
+    const { confirm_business_name, reset_pin } = req.body;
+    if (String(reset_pin||'') !== RESET_PIN) {
+      return res.status(403).json({ error: 'PIN incorrecto. No se borró nada.' });
+    }
     const [[tenant]] = await masterPool.query('SELECT id, business_name, db_name FROM tenants WHERE id=?', [req.params.id]);
     if (!tenant) return res.status(404).json({ error: 'Tenant no encontrado' });
     if (String(confirm_business_name||'').trim().toLowerCase() !== String(tenant.business_name).trim().toLowerCase()) {
