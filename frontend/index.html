@@ -7,6 +7,18 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<!-- pdf.js: motor propio para DIBUJAR el PDF en pantalla dentro del visor de la
+     app (ver mostrarPDFEnVentana). Antes se usaba un <iframe src="blob:..."> que
+     dependía del visor nativo de PDF del navegador — en Chrome de escritorio
+     funciona, pero en Chrome de Android/tablets el visor nativo embebido en un
+     iframe a veces no renderiza el PDF y en su lugar muestra una tarjeta vacía
+     de "abrir archivo" que no hace nada. Dibujando el PDF nosotros mismos con
+     pdf.js evitamos depender de ese visor nativo y el resultado se ve igual en
+     cualquier dispositivo. Se usa la versión 3.11.174 porque es la última que
+     expone la librería como variable global `pdfjsLib` con una simple
+     etiqueta de script clásica (desde la versión 4 pdf.js requiere módulos ES, más delicado en tablets
+     Android antiguas). -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
@@ -199,6 +211,15 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
   #print-area{position:absolute;top:0;left:0;width:76mm;color:#000!important}
   .no-print{display:none!important}
 }
+/* Visor de PDF: las páginas dibujadas con pdf.js se muestran dentro de este
+   contenedor con fondo gris (look clásico de visor de PDF), una debajo de la
+   otra. El tamaño de impresión real (@page) se calcula e inyecta en
+   imprimirPDFViewer() según el ancho configurado del documento (58/80/110mm
+   o A4), así que aquí solo van estilos de pantalla. */
+.pdf-viewer-pages{height:100%;overflow:auto;background:#525659;padding:16px 10px;display:flex;flex-direction:column;align-items:center;gap:14px;box-sizing:border-box}
+.pdf-viewer-page{background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.35);display:block;max-width:100%;height:auto}
+.pdf-viewer-loading{color:#fff;display:flex;flex-direction:column;align-items:center;gap:10px;padding:50px 20px;font-size:13.5px;text-align:center}
+.pdf-viewer-loading i{font-size:26px}
 .print-ticket{font-family:'Courier New',monospace;width:76mm;font-size:13px;line-height:1.4;color:#000!important;font-weight:bold!important;-webkit-font-smoothing:none;text-rendering:optimizeSpeed}
 .print-ticket *{color:#000!important;font-weight:bold!important}
 .print-ticket .t-center{text-align:center}
@@ -1674,17 +1695,21 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
     </div>
   </div>
 </div>
-<!-- Visor de PDF en ventana: muestra la factura/ticket y los boletos dentro de
-     un iframe, usando el visor nativo del navegador (zoom, imprimir, descargar),
-     en vez de forzar la descarga automática del PDF. -->
+<!-- Visor de PDF en ventana: dibuja la factura/ticket y los boletos página por
+     página con pdf.js dentro de este modal, en vez de forzar la descarga
+     automática del PDF o depender del visor nativo del navegador (que en
+     tablets Android no siempre logra mostrar un PDF embebido). Incluye sus
+     propios botones de Imprimir y Descargar. -->
 <div class="modal-overlay" id="modal-pdf-viewer">
   <div class="modal" style="max-width:900px;width:92vw;height:88vh;max-height:92vh;display:flex;flex-direction:column;overflow:hidden">
     <div class="modal-header"><span id="pdf-viewer-titulo"><i class="fa-solid fa-file-pdf"></i> Documento</span><button class="modal-close" onclick="cerrarPDFViewer()"><i class="fa-solid fa-xmark"></i></button></div>
     <div class="modal-body" style="flex:1;padding:0;overflow:hidden">
-      <iframe id="pdf-viewer-iframe" style="width:100%;height:100%;border:none;display:block" title="Visor de documento"></iframe>
+      <div id="pdf-viewer-pages" class="pdf-viewer-pages"></div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="cerrarPDFViewer()">Cerrar</button>
+      <button class="btn btn-secondary" onclick="descargarPDFViewer()"><i class="fa-solid fa-download"></i> Descargar</button>
+      <button class="btn btn-primary" onclick="imprimirPDFViewer()"><i class="fa-solid fa-print"></i> Imprimir</button>
     </div>
   </div>
 </div>
@@ -2974,37 +2999,122 @@ async function processSale(){
 
 // ════════════════════════════════
 // VISOR DE PDF EN VENTANA — en vez de forzar la descarga automática del PDF,
-// lo muestra dentro de un modal de la app usando un <iframe>. El navegador
-// (Chrome/Edge/etc.) dibuja ahí su propio visor nativo de PDF, con zoom,
-// botón de imprimir y botón de descargar incluidos — no hay que programar
-// esos controles a mano. No cambia el diseño del documento en absoluto: es
-// el mismo PDF de siempre, solo que se ve antes de decidir qué hacer con él.
-// Usado por printTicket() (factura/ticket de venta) y por
+// lo dibuja dentro de un modal de la app, página por página, usando pdf.js
+// sobre <canvas>. (Antes se usaba un <iframe src="blob:..."> apoyado en el
+// visor nativo de PDF del navegador: funciona en Chrome de escritorio, pero
+// en tablets/celulares Android ese visor nativo embebido a veces no logra
+// mostrar nada y deja solo una tarjeta vacía de "Abrir" que no hace nada —
+// por eso ahora el dibujo lo hace la propia app, igual en cualquier equipo).
+// Trae sus propios botones de Imprimir y Descargar (ver imprimirPDFViewer()
+// y descargarPDFViewer() más abajo). No cambia el diseño del documento en
+// absoluto: es el mismo PDF de siempre, solo que se ve antes de decidir qué
+// hacer con él. Usado por printTicket() (factura/ticket de venta) y por
 // imprimirBoletosServicios() (boletos de servicio del módulo Park).
 // ════════════════════════════════
-var _pdfViewerBlobUrl=null;
-function mostrarPDFEnVentana(doc,titulo){
+var _pdfViewerPdfBytes=null;
+var _pdfViewerTitulo=null;
+var _pdfViewerRenderToken=0; // evita que una renderización vieja "gane la carrera" si se abre otro PDF antes de que termine
+async function mostrarPDFEnVentana(doc,titulo){
+  var myToken=++_pdfViewerRenderToken;
+  var tituloEl=document.getElementById('pdf-viewer-titulo');
+  if(tituloEl) tituloEl.innerHTML='<i class="fa-solid fa-file-pdf"></i> '+(titulo||'Documento');
+  _pdfViewerTitulo=titulo||'documento';
+  var pagesEl=document.getElementById('pdf-viewer-pages');
+  if(pagesEl) pagesEl.innerHTML='<div class="pdf-viewer-loading"><i class="fa-solid fa-spinner fa-spin"></i><span>Generando vista previa...</span></div>';
+  openModal('modal-pdf-viewer');
   try{
     if(typeof doc.setProperties==='function') doc.setProperties({title:titulo||'Documento'});
-    if(_pdfViewerBlobUrl){ try{ URL.revokeObjectURL(_pdfViewerBlobUrl); }catch(e){} }
-    var blobUrl=doc.output('bloburl');
-    _pdfViewerBlobUrl=blobUrl;
-    var tituloEl=document.getElementById('pdf-viewer-titulo');
-    if(tituloEl) tituloEl.innerHTML='<i class="fa-solid fa-file-pdf"></i> '+(titulo||'Documento');
-    var iframe=document.getElementById('pdf-viewer-iframe');
-    if(iframe) iframe.src=blobUrl;
-    openModal('modal-pdf-viewer');
+    // Ancho/alto real (en mm) de cada página del documento — se guardan para
+    // que imprimirPDFViewer() pueda imprimir al tamaño exacto del papel
+    // configurado (58/80/110mm, A4, etc.), sin inventar ni suponer un tamaño.
+    var totalPaginas=doc.internal.getNumberOfPages();
+    var tamanosMm=[];
+    for(var pIdx=1; pIdx<=totalPaginas; pIdx++){
+      doc.setPage(pIdx);
+      tamanosMm.push({w:doc.internal.pageSize.getWidth(), h:doc.internal.pageSize.getHeight()});
+    }
+    var pdfBytes=doc.output('arraybuffer');
+    _pdfViewerPdfBytes=pdfBytes;
+    if(typeof pdfjsLib==='undefined') throw new Error('pdfjsLib no disponible');
+    if(!pdfjsLib.GlobalWorkerOptions.workerSrc){
+      pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+    var pdf=await pdfjsLib.getDocument({data:pdfBytes.slice(0)}).promise;
+    if(myToken!==_pdfViewerRenderToken) return; // se abrió otro documento mientras tanto
+    if(pagesEl) pagesEl.innerHTML='';
+    var ESCALA=3; // ~215 DPI para una tirilla de 80mm: nítido en pantalla e imprimible
+    for(var n=1; n<=pdf.numPages; n++){
+      var page=await pdf.getPage(n);
+      var viewportRender=page.getViewport({scale:ESCALA});
+      var viewportCss=page.getViewport({scale:1});
+      var canvas=document.createElement('canvas');
+      canvas.className='pdf-viewer-page';
+      canvas.width=viewportRender.width;
+      canvas.height=viewportRender.height;
+      canvas.style.width='100%';
+      canvas.style.maxWidth=Math.round(viewportCss.width)+'px';
+      var tam=tamanosMm[n-1]||tamanosMm[0]||{w:80,h:200};
+      canvas.dataset.wMm=tam.w;
+      canvas.dataset.hMm=tam.h;
+      var ctx=canvas.getContext('2d');
+      await page.render({canvasContext:ctx, viewport:viewportRender}).promise;
+      if(myToken!==_pdfViewerRenderToken) return;
+      if(pagesEl) pagesEl.appendChild(canvas);
+    }
   }catch(e){
-    console.error('No se pudo mostrar el PDF en ventana, se descarga como respaldo:',e);
-    toast('No se pudo abrir el visor, se descargó el archivo','error');
+    console.error('No se pudo dibujar el PDF en el visor, se descarga como respaldo:',e);
+    if(pagesEl) pagesEl.innerHTML='';
+    toast('No se pudo generar la vista previa, se descargó el archivo','error');
     try{ doc.save(String(titulo||'documento').replace(/[^A-Za-z0-9_-]+/g,'_')+'.pdf'); }catch(e2){}
+    closeModal('modal-pdf-viewer');
   }
 }
 function cerrarPDFViewer(){
   closeModal('modal-pdf-viewer');
-  var iframe=document.getElementById('pdf-viewer-iframe');
-  if(iframe) iframe.src='about:blank';
-  if(_pdfViewerBlobUrl){ try{ URL.revokeObjectURL(_pdfViewerBlobUrl); }catch(e){} _pdfViewerBlobUrl=null; }
+  _pdfViewerRenderToken++; // cancela cualquier renderización en curso
+  var pagesEl=document.getElementById('pdf-viewer-pages');
+  if(pagesEl) pagesEl.innerHTML='';
+  _pdfViewerPdfBytes=null;
+}
+function descargarPDFViewer(){
+  if(!_pdfViewerPdfBytes){ toast('No hay un documento para descargar','error'); return; }
+  try{
+    var blob=new Blob([_pdfViewerPdfBytes],{type:'application/pdf'});
+    var url=URL.createObjectURL(blob);
+    var a=document.createElement('a');
+    a.href=url;
+    a.download=String(_pdfViewerTitulo||'documento').replace(/[^A-Za-z0-9_-]+/g,'_')+'.pdf';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){} },4000);
+  }catch(e){
+    console.error('No se pudo descargar el PDF:',e);
+    toast('No se pudo descargar el archivo','error');
+  }
+}
+function imprimirPDFViewer(){
+  var pagesEl=document.getElementById('pdf-viewer-pages');
+  var primeraPagina=pagesEl&&pagesEl.querySelector('.pdf-viewer-page');
+  if(!primeraPagina){ toast('Espera a que termine de cargar el documento','error'); return; }
+  var wMm=primeraPagina.dataset.wMm||'80';
+  var styleEl=document.getElementById('pdf-viewer-print-style');
+  if(!styleEl){ styleEl=document.createElement('style'); styleEl.id='pdf-viewer-print-style'; document.head.appendChild(styleEl); }
+  // @page con ancho fijo (el del papel configurado) y alto "auto": igual que
+  // una tirilla continua, cada página imprime tan alta como su contenido.
+  styleEl.textContent=
+    '@media print{'+
+      'body *{visibility:hidden}'+
+      '#modal-pdf-viewer,#modal-pdf-viewer *{visibility:visible}'+
+      '#modal-pdf-viewer{position:fixed!important;inset:0!important;background:#fff!important;z-index:99999!important;display:block!important}'+
+      '#modal-pdf-viewer .modal{max-width:none!important;width:auto!important;height:auto!important;max-height:none!important;box-shadow:none!important;border:none!important;display:block!important}'+
+      '#modal-pdf-viewer .modal-header,#modal-pdf-viewer .modal-footer{display:none!important}'+
+      '#modal-pdf-viewer .modal-body{overflow:visible!important;padding:0!important}'+
+      '#pdf-viewer-pages{overflow:visible!important;background:#fff!important;padding:0!important;gap:0!important;display:block!important}'+
+      '.pdf-viewer-page{box-shadow:none!important;page-break-after:always;width:'+wMm+'mm!important;max-width:none!important;margin:0 auto!important}'+
+      '@page{size:'+wMm+'mm auto;margin:0}'+
+    '}';
+  setTimeout(function(){ window.print(); },50);
 }
 
 function printTicket(venta){
