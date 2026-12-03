@@ -2345,6 +2345,10 @@ app.get('/api/parque/dashboard', tenantAuth, requireModulo('parque'), async (req
     if (!fecha_inicio || !fecha_fin) return res.status(400).json({ error: 'Rango de fechas requerido' });
 
     // 1. Servicios vendidos (para la tabla + gráfico de barras), orden desc por cantidad.
+    // Limitado a Top 10: con muchos servicios distintos el gráfico de barras se
+    // vuelve ilegible (y lento de renderizar), así que solo se muestran los 10
+    // de mayor uso. El resumen (KPIs) y el detalle de exportación de abajo sí
+    // consideran TODOS los servicios, sin este límite.
     const [servicios] = await req.tenantPool.query(`
       SELECT vp.producto_id, vp.nombre,
              SUM(vp.cantidad) as cantidad,
@@ -2356,6 +2360,7 @@ app.get('/api/parque/dashboard', tenantAuth, requireModulo('parque'), async (req
         AND LOWER(TRIM(p.categoria)) = 'servicios'
       GROUP BY vp.producto_id, vp.nombre
       ORDER BY cantidad DESC
+      LIMIT 10
     `, [fecha_inicio, fecha_fin]);
 
     // 2. Resumen (tarjetas KPI): cantidad total de servicios y total facturado en dinero.
