@@ -748,7 +748,7 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
     <button class="tab-btn" onclick="showModule('liquidaciontecnicos')" id="tab-liquidaciontecnicos"><i class="fa-solid fa-user-clock"></i> Liquidación Técnicos</button>
     <button class="tab-btn" onclick="showModule('egresos')" id="tab-egresos"><i class="fa-solid fa-money-bill-transfer"></i> Egresos</button>
     <button class="tab-btn" onclick="showModule('peluqueria')" id="tab-peluqueria"><i class="fa-solid fa-scissors"></i> Peluquería</button>
-    <button class="tab-btn" onclick="showModule('parque')" id="tab-parque"><i class="fa-solid fa-ferris-wheel"></i> Parque</button>
+    <button class="tab-btn" onclick="showModule('parque')" id="tab-parque"><i class="fa-solid fa-children"></i> Park</button>
     <button class="tab-btn" onclick="showModule('config')" id="tab-config"><i class="fa-solid fa-gear"></i> Config</button>
   </nav>
   <button class="btn-salir" onclick="salir()"><i class="fa-solid fa-right-from-bracket"></i> Salir</button>
@@ -1095,7 +1095,7 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" class="vend-mod-chk" value="ordenes"> Órdenes</label>
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" class="vend-mod-chk" value="egresos"> Egresos</label>
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" class="vend-mod-chk" value="peluqueria"> Peluquería</label>
-          <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" class="vend-mod-chk" value="parque"> Parque</label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" class="vend-mod-chk" value="parque"> Park</label>
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" class="vend-mod-chk" value="config"> Config</label>
         </div>
         <div style="display:flex;gap:7px;margin-top:10px;flex-wrap:wrap">
@@ -1502,10 +1502,10 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
 <main class="module" id="module-parque">
   <div class="parque-hero">
     <div class="parque-hero-left">
-      <div class="parque-hero-icon" id="parque-hero-icon"><i class="fa-solid fa-ferris-wheel"></i></div>
+      <div class="parque-hero-icon" id="parque-hero-icon"><i class="fa-solid fa-children"></i></div>
       <img id="parque-logo" src="" alt="Logo" style="display:none">
       <div>
-        <div class="parque-hero-title" id="parque-biz-name">Panel del Parque</div>
+        <div class="parque-hero-title" id="parque-biz-name">Park</div>
         <div class="parque-hero-sub">Control de servicios en vivo</div>
       </div>
     </div>
@@ -7425,7 +7425,7 @@ async function loadParqueDashboard(){
     logoEl.style.display='none';
     if(heroIconEl) heroIconEl.style.display='flex';
   }
-  document.getElementById('parque-biz-name').innerText = cfg.nombre_negocio || 'Panel del Parque';
+  document.getElementById('parque-biz-name').innerText = cfg.nombre_negocio || 'Park';
 
   if(!parqueClockInterval) parqueClockInterval = setInterval(updateParqueClock, 1000);
   updateParqueClock();
@@ -7529,10 +7529,10 @@ function exportarParqueExcel(){
   var ws = XLSX.utils.aoa_to_sheet(datos);
   ws['!cols'] = [{wch:13},{wch:16},{wch:28},{wch:14},{wch:10},{wch:14}];
   var wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Servicios Parque');
+  XLSX.utils.book_append_sheet(wb, ws, 'Servicios Park');
   var desde = document.getElementById('parque-desde').value;
   var hasta = document.getElementById('parque-hasta').value;
-  XLSX.writeFile(wb, 'Parque_Servicios_'+desde+'_a_'+hasta+'.xlsx');
+  XLSX.writeFile(wb, 'Park_Servicios_'+desde+'_a_'+hasta+'.xlsx');
 }
 </script>
 
