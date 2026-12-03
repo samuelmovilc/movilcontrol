@@ -366,16 +366,22 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
   }
   /* Tablas SIN alto fijo (Cartera, Órdenes, Egresos, Caja, etc.): el dedo
      debe poder deslizar la tabla de lado a lado (para ver columnas que no
-     caben) SIN que ese gesto "secuestre" el scroll vertical de toda la
-     página. touch-action:pan-x le dice al navegador que este contenedor
-     solo maneja gestos horizontales; cualquier componente vertical del
-     gesto se le pasa de inmediato a la página. Las tablas .tbl-wrap-capped
-     (con su propio max-height) conservan su scroll interno normal en
-     ambos ejes. */
+     caben) sin perder el scroll vertical de toda la página.
+     IMPORTANTE (corregido): "touch-action: pan-x" por sí solo NO "pasa" el
+     gesto vertical a la página — según la spec, deshabilita el paneo
+     vertical para ESE toque por completo (ni la tabla ni la página
+     responden), que es justo el bug de "no hace scroll para nada" que
+     reportó el usuario después de corregir el alto de la tarjeta/tabla en
+     el módulo POS. Por eso aquí se permiten explícitamente los dos ejes
+     (pan-x pan-y): el arrastre horizontal sigue moviendo solo la tabla
+     (porque es ella la que tiene overflow-x real), y el vertical, al no
+     tener la tabla overflow propio, sube de forma nativa a la página.
+     Las tablas .tbl-wrap-capped (con su propio max-height) conservan su
+     scroll interno normal en ambos ejes de todas formas. */
   .tbl-wrap:not(.tbl-wrap-capped) {
     overflow-y: visible !important;
     -webkit-overflow-scrolling: auto;
-    touch-action: pan-x;
+    touch-action: pan-x pan-y;
   }
   .tbl-wrap table {
     width: 100%;
