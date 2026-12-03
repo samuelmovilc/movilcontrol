@@ -85,6 +85,7 @@
       <label class="checkbox-group"><input type="checkbox" id="m-config" checked> Configuración</label>
       <label class="checkbox-group"><input type="checkbox" id="m-ordenes"> Órdenes de Servicio (sastrería)</label>
       <label class="checkbox-group"><input type="checkbox" id="m-peluqueria"> Peluquería (comisión de técnicos por venta)</label>
+      <label class="checkbox-group"><input type="checkbox" id="m-parque"> Parque de Diversiones (Dashboard exclusivo)</label>
     </div>
 
     <div style="margin-top: 15px; display:flex; align-items:center; gap: 20px;">
@@ -240,6 +241,9 @@ function editTenant(t) {
   // Mismo criterio que Órdenes de Servicio: módulo nuevo y específico (peluquerías),
   // apagado por defecto si el tenant no tiene la llave guardada.
   document.getElementById('m-peluqueria').checked = mods['peluqueria'] === true;
+  // Mismo criterio: módulo nuevo y exclusivo (dashboard de parque de diversiones),
+  // apagado por defecto si el tenant no tiene la llave guardada.
+  document.getElementById('m-parque').checked = mods['parque'] === true;
 }
 
 async function toggleStatus(id, currentStatus) {
@@ -287,7 +291,8 @@ async function saveTenant() {
       finanzas: document.getElementById('m-finanzas').checked,
       config: document.getElementById('m-config').checked,
       ordenes: document.getElementById('m-ordenes').checked,
-      peluqueria: document.getElementById('m-peluqueria').checked
+      peluqueria: document.getElementById('m-peluqueria').checked,
+      parque: document.getElementById('m-parque').checked
     }
   };
 

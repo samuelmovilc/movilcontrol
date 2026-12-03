@@ -9,6 +9,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
 
 <style>
 :root{
@@ -640,6 +641,53 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
   text-align: center; color: #fff; font-size: 13px; padding: 0 20px;
   text-shadow: 0 1px 3px rgba(0,0,0,.6);
 }
+
+/* ═══ PARQUE (dashboard exclusivo) ═══ */
+#module-parque { padding-bottom: 20px; }
+.parque-hero {
+  background: linear-gradient(135deg, var(--electric-dark) 0%, #0b1f4d 55%, #071530 100%);
+  border-radius: var(--radius); padding: 18px 22px; margin-bottom: 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  box-shadow: 0 8px 28px rgba(3,25,64,.28); position: relative; overflow: hidden;
+}
+.parque-hero::before {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(600px 160px at 15% -20%, rgba(56,189,248,.35), transparent 60%),
+              radial-gradient(500px 220px at 100% 120%, rgba(14,165,233,.25), transparent 60%);
+  pointer-events: none;
+}
+.parque-hero-left { display: flex; align-items: center; gap: 14px; position: relative; z-index: 1; }
+.parque-hero-left img { height: 44px; max-width: 110px; object-fit: contain; border-radius: 6px; background: #fff; padding: 4px; }
+.parque-hero-title { color: #fff; font-size: 19px; font-weight: 800; letter-spacing: .2px; }
+.parque-hero-sub { color: rgba(255,255,255,.65); font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; margin-top: 2px; }
+.parque-hero-clock { color: #fff; font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 1px; position: relative; z-index: 1; text-shadow: 0 2px 12px rgba(0,0,0,.25); }
+.parque-hero-date { color: rgba(255,255,255,.7); font-size: 11.5px; font-weight: 600; text-align: right; margin-top: 2px; }
+
+.parque-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.parque-chip {
+  background: var(--surface); border: 1.5px solid var(--border); color: var(--text-mid);
+  padding: 7px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+  transition: all .15s;
+}
+.parque-chip:hover { border-color: var(--electric); color: var(--electric-dark); }
+.parque-chip.active { background: var(--electric); border-color: var(--electric); color: #fff; box-shadow: 0 3px 10px rgba(2,132,199,.35); }
+.parque-filters-custom { display: flex; align-items: center; gap: 6px; margin-left: 4px; }
+.parque-filters-custom input[type=date] { padding: 6px 8px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; }
+.parque-filters-custom span { color: var(--text-light); font-size: 12px; }
+
+.parque-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px,1fr)); gap: 12px; margin-bottom: 14px; }
+.parque-kpi {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 14px 16px; box-shadow: var(--shadow); position: relative; overflow: hidden;
+}
+.parque-kpi::before { content:''; position:absolute; top:0; left:0; width:4px; height:100%; background: linear-gradient(180deg,var(--electric),var(--electric-mid)); }
+.parque-kpi-icon { width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 15px; color: #fff; margin-bottom: 8px; }
+.parque-kpi-value { font-size: 24px; font-weight: 800; color: var(--text); line-height: 1.1; }
+.parque-kpi-label { font-size: 11px; font-weight: 700; color: var(--text-light); text-transform: uppercase; letter-spacing: .4px; margin-top: 4px; }
+
+.parque-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+@media (min-width: 980px) { .parque-grid-2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; } }
+.parque-empty { text-align: center; padding: 24px; color: var(--text-light); font-size: 12.5px; }
 </style>
 
 </head>
@@ -680,6 +728,7 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
     <button class="tab-btn" onclick="showModule('liquidaciontecnicos')" id="tab-liquidaciontecnicos"><i class="fa-solid fa-user-clock"></i> Liquidación Técnicos</button>
     <button class="tab-btn" onclick="showModule('egresos')" id="tab-egresos"><i class="fa-solid fa-money-bill-transfer"></i> Egresos</button>
     <button class="tab-btn" onclick="showModule('peluqueria')" id="tab-peluqueria"><i class="fa-solid fa-scissors"></i> Peluquería</button>
+    <button class="tab-btn" onclick="showModule('parque')" id="tab-parque"><i class="fa-solid fa-person-falling-burst"></i> Parque</button>
     <button class="tab-btn" onclick="showModule('config')" id="tab-config"><i class="fa-solid fa-gear"></i> Config</button>
   </nav>
   <button class="btn-salir" onclick="salir()"><i class="fa-solid fa-right-from-bracket"></i> Salir</button>
@@ -1026,6 +1075,7 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" class="vend-mod-chk" value="ordenes"> Órdenes</label>
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" class="vend-mod-chk" value="egresos"> Egresos</label>
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" class="vend-mod-chk" value="peluqueria"> Peluquería</label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" class="vend-mod-chk" value="parque"> Parque</label>
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" class="vend-mod-chk" value="config"> Config</label>
         </div>
         <div style="display:flex;gap:7px;margin-top:10px;flex-wrap:wrap">
@@ -1426,6 +1476,79 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
     </div>
   </div>
 </div>
+</main>
+
+<!-- PARQUE (dashboard exclusivo) -->
+<main class="module" id="module-parque">
+  <div class="parque-hero">
+    <div class="parque-hero-left">
+      <img id="parque-logo" src="" alt="Logo" style="display:none">
+      <div>
+        <div class="parque-hero-title" id="parque-biz-name">Panel del Parque</div>
+        <div class="parque-hero-sub">Control de servicios en vivo</div>
+      </div>
+    </div>
+    <div style="text-align:right;position:relative;z-index:1">
+      <div class="parque-hero-clock" id="parque-clock">--:--:--</div>
+      <div class="parque-hero-date" id="parque-date">—</div>
+    </div>
+  </div>
+
+  <div class="parque-filters">
+    <button class="parque-chip active" id="parque-chip-hoy" onclick="setParqueRango('hoy')">Hoy</button>
+    <button class="parque-chip" id="parque-chip-ayer" onclick="setParqueRango('ayer')">Ayer</button>
+    <button class="parque-chip" id="parque-chip-semana" onclick="setParqueRango('semana')">Última semana</button>
+    <button class="parque-chip" id="parque-chip-mes_pasado" onclick="setParqueRango('mes_pasado')">Mes pasado</button>
+    <div class="parque-filters-custom">
+      <input type="date" id="parque-desde" onchange="setParqueRango('custom')">
+      <span>→</span>
+      <input type="date" id="parque-hasta" onchange="setParqueRango('custom')">
+    </div>
+    <button class="btn btn-secondary" style="margin-left:auto" onclick="exportarParqueExcel()"><i class="fa-solid fa-file-excel"></i> Exportar Excel</button>
+  </div>
+
+  <div class="parque-kpis">
+    <div class="parque-kpi">
+      <div class="parque-kpi-icon" style="background:linear-gradient(135deg,var(--electric),var(--electric-mid))"><i class="fa-solid fa-ticket"></i></div>
+      <div class="parque-kpi-value" id="parque-kpi-cantidad">0</div>
+      <div class="parque-kpi-label">Servicios liquidados</div>
+    </div>
+    <div class="parque-kpi">
+      <div class="parque-kpi-icon" style="background:linear-gradient(135deg,var(--green),var(--green-dark))"><i class="fa-solid fa-sack-dollar"></i></div>
+      <div class="parque-kpi-value" id="parque-kpi-total">$0</div>
+      <div class="parque-kpi-label">Total facturado</div>
+    </div>
+    <div class="parque-kpi">
+      <div class="parque-kpi-icon" style="background:linear-gradient(135deg,var(--yellow),#d97706)"><i class="fa-solid fa-crown"></i></div>
+      <div class="parque-kpi-value" id="parque-kpi-top" style="font-size:15.5px">—</div>
+      <div class="parque-kpi-label">Servicio más vendido</div>
+    </div>
+  </div>
+
+  <div class="parque-grid-2">
+    <div class="card">
+      <div class="card-header"><i class="fa-solid fa-chart-column"></i> Servicios por cantidad de uso</div>
+      <div style="padding:14px 14px 4px">
+        <canvas id="parque-chart" height="170"></canvas>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Servicio</th><th>Cantidad</th><th>Total</th></tr></thead>
+          <tbody id="parque-servicios-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><i class="fa-solid fa-money-bill-trend-up"></i> Egresos por categoría</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Categoría</th><th>Total</th></tr></thead>
+          <tbody id="parque-egresos-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 </main>
 
 <!-- MODALES -->
@@ -2058,12 +2181,19 @@ function checkModules() {
     if (elPeluqueria) elPeluqueria.style.display = 'none';
   }
 
+  // Parque de Diversiones: mismo criterio — módulo nuevo y exclusivo (dashboard
+  // de un cliente puntual), apagado por defecto. Switch totalmente independiente.
+  if (mods['parque'] !== true) {
+    var elParque = document.getElementById('tab-parque');
+    if (elParque) elParque.style.display = 'none';
+  }
+
   // Restricción adicional del usuario VENDEDOR: además de lo que el plan del
   // negocio permite (arriba), si quien entró es el vendedor, solo ve las
   // pestañas que el dueño le haya habilitado explícitamente en Configuración.
   if (esVendedor()) {
     var permitidos = JSON.parse(localStorage.getItem('saas_vendedor_modulos') || '[]');
-    var tabsReales = ['pos','caja','cartera','productos','ordenes','egresos','peluqueria','config'];
+    var tabsReales = ['pos','caja','cartera','productos','ordenes','egresos','peluqueria','parque','config'];
     tabsReales.forEach(function(mod) {
       if (permitidos.indexOf(mod) === -1) {
         var el = document.getElementById('tab-' + mod);
@@ -2255,6 +2385,7 @@ function showModule(n){
   }
   if(n==='liquidaciontecnicos') loadTliqUI();
   if(n==='peluqueria') loadPeluqueriaUI();
+  if(n==='parque') loadParqueDashboard();
   if(n==='finanzas') {
      document.getElementById('fin-date-from').value = todayStr();
      document.getElementById('fin-date-to').value = todayStr();
@@ -7208,6 +7339,172 @@ function generarConstanciaPOSPDF(tecnico, pago){
   doc.text('Firma del técnico', margin, y+5);
 
   doc.save('ConstanciaPOS_'+String(tecnico.nombre).replace(/[^a-z0-9]+/gi,'_')+'_'+String(fechaPago||'').replace(/-/g,'')+'.pdf');
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   PARQUE: dashboard exclusivo (parque de diversiones / trampolines).
+   Totalmente separado de todo lo demás: solo lee /api/parque/dashboard
+   (servicios vendidos por POS en categoría "Servicios" + egresos de Caja),
+   nunca escribe nada. Módulo de solo consulta.
+   ═══════════════════════════════════════════════════════════════ */
+var parqueChartInstance = null;
+var parqueDetalleCache = [];
+var parqueClockInterval = null;
+
+function updateParqueClock(){
+  var el = document.getElementById('parque-clock');
+  if(!el){ if(parqueClockInterval){ clearInterval(parqueClockInterval); parqueClockInterval=null; } return; }
+  var now = new Date();
+  el.innerText = now.toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true});
+  var elD = document.getElementById('parque-date');
+  if(elD){
+    var txt = now.toLocaleDateString('es-CO',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+    elD.innerText = txt.charAt(0).toUpperCase()+txt.slice(1);
+  }
+}
+
+// Calcula desde/hasta para cada preset y recarga. 'custom' toma los inputs de fecha tal cual.
+function setParqueRango(tipo){
+  var hoy = new Date();
+  var desde, hasta;
+  if(tipo==='hoy'){
+    desde = hasta = localDateStr(hoy);
+  } else if(tipo==='ayer'){
+    var a = new Date(hoy); a.setDate(a.getDate()-1);
+    desde = hasta = localDateStr(a);
+  } else if(tipo==='semana'){
+    var s = new Date(hoy); s.setDate(s.getDate()-6);
+    desde = localDateStr(s); hasta = localDateStr(hoy);
+  } else if(tipo==='mes_pasado'){
+    var primerDiaActual = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+    var ultimoDiaPasado = new Date(primerDiaActual.getTime() - 86400000);
+    var primerDiaPasado = new Date(ultimoDiaPasado.getFullYear(), ultimoDiaPasado.getMonth(), 1);
+    desde = localDateStr(primerDiaPasado); hasta = localDateStr(ultimoDiaPasado);
+  } else { // custom
+    desde = document.getElementById('parque-desde').value;
+    hasta = document.getElementById('parque-hasta').value;
+    if(!desde || !hasta) return;
+  }
+  document.getElementById('parque-desde').value = desde;
+  document.getElementById('parque-hasta').value = hasta;
+  document.querySelectorAll('.parque-chip').forEach(function(b){ b.classList.remove('active'); });
+  var chip = document.getElementById('parque-chip-'+tipo);
+  if(chip) chip.classList.add('active');
+  loadParqueDatos();
+}
+
+async function loadParqueDashboard(){
+  var cfg = configCache || {};
+  var logoEl = document.getElementById('parque-logo');
+  if(cfg.logo){ logoEl.src = cfg.logo; logoEl.style.display='inline-block'; } else { logoEl.style.display='none'; }
+  document.getElementById('parque-biz-name').innerText = cfg.nombre_negocio || 'Panel del Parque';
+
+  if(!parqueClockInterval) parqueClockInterval = setInterval(updateParqueClock, 1000);
+  updateParqueClock();
+
+  if(!document.getElementById('parque-desde').value || !document.getElementById('parque-hasta').value){
+    setParqueRango('hoy'); // ya dispara loadParqueDatos()
+    return;
+  }
+  loadParqueDatos();
+}
+
+async function loadParqueDatos(){
+  var desde = document.getElementById('parque-desde').value;
+  var hasta = document.getElementById('parque-hasta').value;
+  if(!desde || !hasta) return;
+  try {
+    var data = await apiGet('/parque/dashboard?fecha_inicio='+desde+'&fecha_fin='+hasta);
+    renderParqueKpis(data.resumen, data.servicios);
+    renderParqueChart(data.servicios);
+    renderParqueTablaServicios(data.servicios);
+    renderParqueEgresos(data.egresos);
+    parqueDetalleCache = data.detalle || [];
+  } catch(e) {
+    console.warn('Error cargando dashboard de Parque:', e.message);
+  }
+}
+
+function renderParqueKpis(resumen, servicios){
+  resumen = resumen || {};
+  document.getElementById('parque-kpi-cantidad').innerText = Math.round(resumen.cantidad_total || 0);
+  document.getElementById('parque-kpi-total').innerText = fmt(resumen.total_facturado || 0);
+  var top = (servicios && servicios.length) ? servicios[0] : null;
+  document.getElementById('parque-kpi-top').innerText = top ? top.nombre : '—';
+}
+
+function renderParqueChart(servicios){
+  servicios = servicios || [];
+  var canvas = document.getElementById('parque-chart');
+  if(!canvas || typeof Chart === 'undefined') return;
+  canvas.parentElement.style.height = '220px';
+  var labels = servicios.map(function(s){ return s.nombre; });
+  var valores = servicios.map(function(s){ return parseFloat(s.cantidad) || 0; });
+  if(parqueChartInstance){ parqueChartInstance.destroy(); parqueChartInstance = null; }
+  parqueChartInstance = new Chart(canvas.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: 'Cantidad usada',
+        data: valores,
+        backgroundColor: 'rgba(2,132,199,.75)',
+        borderColor: 'rgba(3,105,161,1)',
+        borderWidth: 1,
+        borderRadius: 6,
+        maxBarThickness: 46
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, ticks: { precision: 0 } },
+        x: { ticks: { autoSkip: false, maxRotation: 30, minRotation: 0 } }
+      }
+    }
+  });
+}
+
+function renderParqueTablaServicios(servicios){
+  var tbody = document.getElementById('parque-servicios-body');
+  servicios = servicios || [];
+  if(!servicios.length){
+    tbody.innerHTML = '<tr><td colspan="3" class="parque-empty">Sin servicios registrados en este rango</td></tr>';
+    return;
+  }
+  tbody.innerHTML = servicios.map(function(s){
+    return '<tr><td>'+s.nombre+'</td><td>'+Math.round(s.cantidad)+'</td><td>'+fmt(s.total)+'</td></tr>';
+  }).join('');
+}
+
+function renderParqueEgresos(egresos){
+  var tbody = document.getElementById('parque-egresos-body');
+  egresos = egresos || [];
+  if(!egresos.length){
+    tbody.innerHTML = '<tr><td colspan="2" class="parque-empty">Sin egresos registrados en este rango</td></tr>';
+    return;
+  }
+  tbody.innerHTML = egresos.map(function(e){
+    return '<tr><td>'+(e.categoria||'Sin categoría')+'</td><td>'+fmt(e.total)+'</td></tr>';
+  }).join('');
+}
+
+function exportarParqueExcel(){
+  if(!parqueDetalleCache.length){ alert('No hay datos para exportar en el rango seleccionado.'); return; }
+  var datos = [['Fecha Factura','N° Factura','Servicio','Precio Unitario','Cantidad','Subtotal']];
+  parqueDetalleCache.forEach(function(r){
+    var fecha = r.fecha_factura ? String(r.fecha_factura).slice(0,10) : '';
+    datos.push([fecha, r.numero_factura, r.servicio, parseFloat(r.precio_unitario)||0, parseFloat(r.cantidad)||0, parseFloat(r.subtotal)||0]);
+  });
+  var ws = XLSX.utils.aoa_to_sheet(datos);
+  ws['!cols'] = [{wch:13},{wch:16},{wch:28},{wch:14},{wch:10},{wch:14}];
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Servicios Parque');
+  var desde = document.getElementById('parque-desde').value;
+  var hasta = document.getElementById('parque-hasta').value;
+  XLSX.writeFile(wb, 'Parque_Servicios_'+desde+'_a_'+hasta+'.xlsx');
 }
 </script>
 

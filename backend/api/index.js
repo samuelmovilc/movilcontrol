@@ -2334,6 +2334,68 @@ app.get('/api/informe', tenantAuth, requireModulo('egresos'), async (req, res) =
   }
 });
 
+// ================= PARQUE (dashboard exclusivo) =================
+// Módulo exclusivo para un cliente puntual (parque de diversiones / trampolines):
+// resume, para un rango de fechas, los "servicios" vendidos por POS (productos con
+// categoria='Servicios', mismo criterio ya usado por SUBQ_SUBTOTAL_SERVICIOS), los
+// egresos de Caja por categoría, y entrega el detalle fila a fila para exportar.
+app.get('/api/parque/dashboard', tenantAuth, requireModulo('parque'), async (req, res) => {
+  try {
+    const { fecha_inicio, fecha_fin } = req.query;
+    if (!fecha_inicio || !fecha_fin) return res.status(400).json({ error: 'Rango de fechas requerido' });
+
+    // 1. Servicios vendidos (para la tabla + gráfico de barras), orden desc por cantidad.
+    const [servicios] = await req.tenantPool.query(`
+      SELECT vp.producto_id, vp.nombre,
+             SUM(vp.cantidad) as cantidad,
+             SUM(vp.subtotal) as total
+      FROM venta_productos vp
+      JOIN ventas v ON v.id = vp.venta_id
+      JOIN productos p ON p.id = vp.producto_id
+      WHERE v.fecha BETWEEN ? AND ? AND v.estado = 'aceptada'
+        AND LOWER(TRIM(p.categoria)) = 'servicios'
+      GROUP BY vp.producto_id, vp.nombre
+      ORDER BY cantidad DESC
+    `, [fecha_inicio, fecha_fin]);
+
+    // 2. Resumen (tarjetas KPI): cantidad total de servicios y total facturado en dinero.
+    const [[resumen]] = await req.tenantPool.query(`
+      SELECT COALESCE(SUM(vp.cantidad),0) as cantidad_total,
+             COALESCE(SUM(vp.subtotal),0) as total_facturado
+      FROM venta_productos vp
+      JOIN ventas v ON v.id = vp.venta_id
+      JOIN productos p ON p.id = vp.producto_id
+      WHERE v.fecha BETWEEN ? AND ? AND v.estado = 'aceptada'
+        AND LOWER(TRIM(p.categoria)) = 'servicios'
+    `, [fecha_inicio, fecha_fin]);
+
+    // 3. Egresos del período, agrupados por categoría (fuente: Caja / movimientos_caja).
+    const [egresos] = await req.tenantPool.query(`
+      SELECT categoria, SUM(monto) as total
+      FROM movimientos_caja
+      WHERE tipo = 'egreso' AND DATE(COALESCE(fecha, created_at)) BETWEEN ? AND ?
+      GROUP BY categoria
+      ORDER BY total DESC
+    `, [fecha_inicio, fecha_fin]);
+
+    // 4. Detalle fila a fila para exportar: fecha factura, N° factura, servicio, precio unitario.
+    const [detalle] = await req.tenantPool.query(`
+      SELECT v.fecha as fecha_factura, v.folio as numero_factura,
+             vp.nombre as servicio, vp.precio_unitario, vp.cantidad, vp.subtotal
+      FROM venta_productos vp
+      JOIN ventas v ON v.id = vp.venta_id
+      JOIN productos p ON p.id = vp.producto_id
+      WHERE v.fecha BETWEEN ? AND ? AND v.estado = 'aceptada'
+        AND LOWER(TRIM(p.categoria)) = 'servicios'
+      ORDER BY v.fecha ASC, v.folio ASC
+    `, [fecha_inicio, fecha_fin]);
+
+    res.json({ servicios, resumen, egresos, detalle });
+  } catch(e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 // ── START ──
 // ================= CATALOGOS =================
 app.post('/api/catalogos', tenantAuth, requireModulo('productos'), async (req, res) => {
