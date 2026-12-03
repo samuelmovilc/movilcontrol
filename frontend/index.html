@@ -1654,6 +1654,20 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
     </div>
   </div>
 </div>
+<!-- Visor de PDF en ventana: muestra la factura/ticket y los boletos dentro de
+     un iframe, usando el visor nativo del navegador (zoom, imprimir, descargar),
+     en vez de forzar la descarga automática del PDF. -->
+<div class="modal-overlay" id="modal-pdf-viewer">
+  <div class="modal" style="max-width:900px;width:92vw;height:88vh;max-height:92vh;display:flex;flex-direction:column;overflow:hidden">
+    <div class="modal-header"><span id="pdf-viewer-titulo"><i class="fa-solid fa-file-pdf"></i> Documento</span><button class="modal-close" onclick="cerrarPDFViewer()"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="modal-body" style="flex:1;padding:0;overflow:hidden">
+      <iframe id="pdf-viewer-iframe" style="width:100%;height:100%;border:none;display:block" title="Visor de documento"></iframe>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="cerrarPDFViewer()">Cerrar</button>
+    </div>
+  </div>
+</div>
 <!-- Aviso para imprimir boletos individuales de servicios (solo módulo Park) -->
 <div class="modal-overlay" id="modal-boletos">
   <div class="modal" style="max-width:420px">
@@ -2938,6 +2952,41 @@ async function processSale(){
   });
 }
 
+// ════════════════════════════════
+// VISOR DE PDF EN VENTANA — en vez de forzar la descarga automática del PDF,
+// lo muestra dentro de un modal de la app usando un <iframe>. El navegador
+// (Chrome/Edge/etc.) dibuja ahí su propio visor nativo de PDF, con zoom,
+// botón de imprimir y botón de descargar incluidos — no hay que programar
+// esos controles a mano. No cambia el diseño del documento en absoluto: es
+// el mismo PDF de siempre, solo que se ve antes de decidir qué hacer con él.
+// Usado por printTicket() (factura/ticket de venta) y por
+// imprimirBoletosServicios() (boletos de servicio del módulo Park).
+// ════════════════════════════════
+var _pdfViewerBlobUrl=null;
+function mostrarPDFEnVentana(doc,titulo){
+  try{
+    if(typeof doc.setProperties==='function') doc.setProperties({title:titulo||'Documento'});
+    if(_pdfViewerBlobUrl){ try{ URL.revokeObjectURL(_pdfViewerBlobUrl); }catch(e){} }
+    var blobUrl=doc.output('bloburl');
+    _pdfViewerBlobUrl=blobUrl;
+    var tituloEl=document.getElementById('pdf-viewer-titulo');
+    if(tituloEl) tituloEl.innerHTML='<i class="fa-solid fa-file-pdf"></i> '+(titulo||'Documento');
+    var iframe=document.getElementById('pdf-viewer-iframe');
+    if(iframe) iframe.src=blobUrl;
+    openModal('modal-pdf-viewer');
+  }catch(e){
+    console.error('No se pudo mostrar el PDF en ventana, se descarga como respaldo:',e);
+    toast('No se pudo abrir el visor, se descargó el archivo','error');
+    try{ doc.save(String(titulo||'documento').replace(/[^A-Za-z0-9_-]+/g,'_')+'.pdf'); }catch(e2){}
+  }
+}
+function cerrarPDFViewer(){
+  closeModal('modal-pdf-viewer');
+  var iframe=document.getElementById('pdf-viewer-iframe');
+  if(iframe) iframe.src='about:blank';
+  if(_pdfViewerBlobUrl){ try{ URL.revokeObjectURL(_pdfViewerBlobUrl); }catch(e){} _pdfViewerBlobUrl=null; }
+}
+
 function printTicket(venta){
   var cfg=configCache;
   var nombre=cfg.nombre_negocio||cfg.nombreNegocio||'ControlMovil';
@@ -3231,10 +3280,8 @@ function printTicket(venta){
   doc2.setTextColor(0);
   // Mensaje solo desde configuración
 
-  // Guardar PDF con nombre del folio
-  var fname=(venta.folio||'ticket')+'.pdf';
-  doc2.save(fname);
-  toast('PDF generado: '+fname,'success',3000);
+  // Mostrar el PDF en el visor de la app en vez de descargarlo automáticamente
+  mostrarPDFEnVentana(doc2,'Ticket '+(venta.folio||''));
 }
 
 // ════════════════════════════════
@@ -3391,10 +3438,8 @@ function imprimirBoletosServicios(venta){
     renderBoleto(doc,b,venta,cfg,nombreNeg,pw,margin,cw,lineH,true);
   });
 
-  var fname=(venta.folio||'boletos')+'_Boletos.pdf';
-  doc.save(fname);
   closeModal('modal-boletos');
-  toast(boletos.length+' boleto(s) generado(s): '+fname,'success',4000);
+  mostrarPDFEnVentana(doc,'Boletos '+(venta.folio||''));
 }
 
 function reprintTicket(){
