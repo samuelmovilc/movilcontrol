@@ -1229,6 +1229,7 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" class="vend-mod-chk" value="egresos"> Egresos</label>
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" class="vend-mod-chk" value="peluqueria"> Peluquería</label>
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" class="vend-mod-chk" value="parque"> Park</label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" class="vend-mod-chk" value="informes"> Informes</label>
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" class="vend-mod-chk" value="config"> Config</label>
         </div>
         <div style="display:flex;gap:7px;margin-top:10px;flex-wrap:wrap">
@@ -2321,7 +2322,7 @@ function checkModules() {
   // (clientes vive dentro de un modal en Config; finanzas no tiene tab propia).
   // Antes, si un tenant tenía ese módulo desactivado, esto tiraba un error y
   // tumbaba el resto de initApp() (productos, clientes, caja, todo quedaba sin cargar).
-  var tabIds = { pos:'tab-pos', productos:'tab-productos', clientes:'tab-clientes', cartera:'tab-cartera', finanzas:'tab-finanzas', informes:'tab-informes', config:'tab-config' };
+  var tabIds = { pos:'tab-pos', productos:'tab-productos', clientes:'tab-clientes', cartera:'tab-cartera', finanzas:'tab-finanzas', config:'tab-config' };
   Object.keys(tabIds).forEach(function(mod) {
     if (mods[mod] === false) {
       var el = document.getElementById(tabIds[mod]);
@@ -2371,12 +2372,20 @@ function checkModules() {
     if (elParque) elParque.style.display = 'none';
   }
 
+  // Informes: mismo criterio — módulo nuevo (ventas por cliente/fecha y estado
+  // de cuenta), apagado por defecto. Switch totalmente independiente, se activa
+  // por tenant desde el SaaS admin.
+  if (mods['informes'] !== true) {
+    var elInformes = document.getElementById('tab-informes');
+    if (elInformes) elInformes.style.display = 'none';
+  }
+
   // Restricción adicional del usuario VENDEDOR: además de lo que el plan del
   // negocio permite (arriba), si quien entró es el vendedor, solo ve las
   // pestañas que el dueño le haya habilitado explícitamente en Configuración.
   if (esVendedor()) {
     var permitidos = JSON.parse(localStorage.getItem('saas_vendedor_modulos') || '[]');
-    var tabsReales = ['pos','caja','cartera','productos','ordenes','egresos','peluqueria','parque','config'];
+    var tabsReales = ['pos','caja','cartera','productos','ordenes','egresos','peluqueria','parque','informes','config'];
     tabsReales.forEach(function(mod) {
       if (permitidos.indexOf(mod) === -1) {
         var el = document.getElementById('tab-' + mod);
