@@ -2842,6 +2842,98 @@ app.post('/api/saas/tenants/:id/reset', saasAdminAuth, async (req, res) => {
 });
 
 
+/* ═══════════════════════════════════════════════════════════════
+   INFORMES — módulo aparte, exclusivamente de consulta. No modifica nada,
+   no requiere migraciones ni tablas nuevas: lee de ventas/creditos/
+   credito_cuotas, que ya existen. Dos endpoints:
+   1) GET /informes/ventas: ventas por rango de fechas, opcionalmente
+      filtradas a un cliente, desagregadas contado/crédito.
+   2) GET /informes/estado-cuenta/:clienteId: estado de cuenta DE HOY (no
+      depende de ningún rango de fechas — es lo que el cliente debe ahora
+      mismo): total a crédito, abonado y saldo pendiente, con el detalle
+      de cada crédito y sus cuotas. Misma fórmula que ya usa GET /creditos,
+      pero sin costo/ganancia (eso es información interna del negocio, no
+      algo que deba salir en un PDF que se le entrega al cliente).
+   ═══════════════════════════════════════════════════════════════ */
+app.get('/api/informes/ventas', tenantAuth, async (req, res) => {
+  try {
+    const { fecha_desde, fecha_hasta, cliente_id } = req.query;
+    if (!fecha_desde || !fecha_hasta) return res.status(400).json({ error: 'Rango de fechas requerido' });
+
+    let sqlResumen = `
+      SELECT v.cliente_id, COALESCE(cl.nombre, v.cliente) AS cliente_nombre,
+             SUM(CASE WHEN v.estado_pago='credito' THEN 0 ELSE v.total END) AS total_contado,
+             SUM(CASE WHEN v.estado_pago='credito' THEN v.total ELSE 0 END) AS total_credito,
+             SUM(v.total) AS total_general,
+             COUNT(*) AS cantidad_ventas
+      FROM ventas v
+      LEFT JOIN clientes cl ON cl.id = v.cliente_id
+      WHERE v.estado='aceptada' AND v.fecha BETWEEN ? AND ?`;
+    const params = [fecha_desde, fecha_hasta];
+    if (cliente_id) { sqlResumen += ' AND v.cliente_id=?'; params.push(cliente_id); }
+    sqlResumen += ' GROUP BY v.cliente_id, cliente_nombre ORDER BY total_general DESC';
+    const [resumen] = await req.tenantPool.query(sqlResumen, params);
+
+    // Detalle venta por venta: solo se trae cuando ya se filtró a un cliente
+    // puntual (en la vista general de "todos" solo hacen falta los totales).
+    let detalle = null;
+    if (cliente_id) {
+      const [rows] = await req.tenantPool.query(
+        'SELECT folio, fecha, hora, total, estado_pago, metodo_pago FROM ventas WHERE estado="aceptada" AND fecha BETWEEN ? AND ? AND cliente_id=? ORDER BY fecha DESC, hora DESC',
+        [fecha_desde, fecha_hasta, cliente_id]
+      );
+      detalle = rows;
+    }
+
+    res.json({
+      resumen: resumen.map(r => ({
+        cliente_id: r.cliente_id,
+        cliente_nombre: r.cliente_nombre,
+        total_contado: parseFloat(r.total_contado) || 0,
+        total_credito: parseFloat(r.total_credito) || 0,
+        total_general: parseFloat(r.total_general) || 0,
+        cantidad_ventas: r.cantidad_ventas
+      })),
+      detalle
+    });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/informes/estado-cuenta/:clienteId', tenantAuth, async (req, res) => {
+  try {
+    const clienteId = req.params.clienteId;
+    const [[cliente]] = await req.tenantPool.query('SELECT id, nombre, telefono, direccion FROM clientes WHERE id=?', [clienteId]);
+    if (!cliente) return res.status(404).json({ error: 'Cliente no encontrado' });
+
+    // Igual que GET /creditos: todo crédito del cliente, menos los anulados (un
+    // crédito anulado es un reverso, no debe sumar ni mostrarse como deuda real).
+    const [creditos] = await req.tenantPool.query(
+      "SELECT * FROM creditos WHERE cliente_id=? AND estado <> 'anulado' ORDER BY created_at ASC",
+      [clienteId]
+    );
+    for (const cred of creditos) {
+      const [cuotas] = await req.tenantPool.query(
+        'SELECT numero_cuota, fecha_vence, valor, pagado FROM credito_cuotas WHERE credito_id=? ORDER BY numero_cuota ASC',
+        [cred.id]
+      );
+      cred.cuotas = cuotas;
+      cred.total_pagado = cuotas.reduce((s, c) => s + parseFloat(c.pagado || 0), 0) + parseFloat(cred.inicial || 0);
+      cred.saldo_pendiente = parseFloat(cred.total_credito) - cred.total_pagado;
+    }
+
+    // Saldo pendiente solo cuenta créditos "activos": uno "aprobado" es apenas una
+    // cotización apartada (aún no es una venta real) y uno "pagado" ya está en 0.
+    const resumen = creditos.reduce((acc, c) => {
+      acc.total_credito += parseFloat(c.total_credito) || 0;
+      acc.total_abonado += c.total_pagado;
+      if (c.estado === 'activo') acc.saldo_pendiente += Math.max(0, c.saldo_pendiente);
+      return acc;
+    }, { total_credito: 0, total_abonado: 0, saldo_pendiente: 0 });
+
+    res.json({ cliente, creditos, resumen });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
 const PORT = process.env.PORT || 3005;
 app.listen(PORT, () => console.log(`API POS corriendo en puerto ${PORT}`));
 module.exports = app;

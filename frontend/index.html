@@ -790,6 +790,7 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
     <button class="tab-btn" onclick="showModule('egresos')" id="tab-egresos"><i class="fa-solid fa-money-bill-transfer"></i> Egresos</button>
     <button class="tab-btn" onclick="showModule('peluqueria')" id="tab-peluqueria"><i class="fa-solid fa-scissors"></i> Peluquería</button>
     <button class="tab-btn" onclick="showModule('parque')" id="tab-parque"><i class="fa-solid fa-children"></i> Park</button>
+    <button class="tab-btn" onclick="showModule('informes')" id="tab-informes"><i class="fa-solid fa-chart-column"></i> Informes</button>
     <button class="tab-btn" onclick="showModule('config')" id="tab-config"><i class="fa-solid fa-gear"></i> Config</button>
   </nav>
   <button class="btn-salir" onclick="salir()"><i class="fa-solid fa-right-from-bracket"></i> Salir</button>
@@ -1035,6 +1036,97 @@ tr.anulada-row td{opacity:.55}tr.anulada-row{background:#fff5f5!important}
     </div>
   </div>
   <div class="stats-grid" id="stats-grid" style="margin-top:12px"></div>
+</div>
+
+<!-- INFORMES: módulo aparte, exclusivamente de consulta (no vende ni modifica nada).
+     Dos vistas en una misma pantalla:
+     1) Sin cliente elegido: tabla general de todos los clientes que compraron en el
+        rango de fechas, con su total contado/crédito (desagregado como se pidió).
+     2) Con un cliente elegido: el detalle de sus ventas en ese rango, MÁS su estado
+        de cuenta de crédito actual (abonado/pendiente, siempre "a hoy", sin importar
+        el rango de fechas elegido arriba — el saldo que debe no es algo que cambie
+        según qué fechas estés mirando). Desde ahí se exporta el PDF de estado de cuenta. -->
+<div id="module-informes" class="module">
+  <h2 class="section-title"><i class="fa-solid fa-chart-column"></i> Informes</h2>
+  <div class="grid-layout">
+    <div class="card" style="grid-column:1/-1">
+      <div class="card-header"><i class="fa-solid fa-filter"></i> Ventas por fecha y cliente</div>
+      <div style="padding:0 14px 14px">
+        <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;padding:10px 0">
+          <div class="form-group"><label>Desde</label><input type="date" id="informes-desde"></div>
+          <div class="form-group"><label>Hasta</label><input type="date" id="informes-hasta"></div>
+          <div class="form-group" style="min-width:220px"><label>Cliente</label><select id="informes-cliente" onchange="loadInformesVentas()"></select></div>
+          <button class="btn btn-primary" onclick="loadInformesVentas()"><i class="fa-solid fa-magnifying-glass"></i> Buscar</button>
+        </div>
+
+        <!-- Vista general: sin cliente elegido -->
+        <div id="informes-vista-general">
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>Cliente</th><th>Ventas</th><th>Contado</th><th>Crédito</th><th>Total</th><th></th></tr></thead>
+              <tbody id="informes-general-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Vista de un cliente puntual: sus ventas del rango elegido -->
+        <div id="informes-vista-cliente" style="display:none">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:10px 0">
+            <div class="card" style="padding:12px;text-align:center">
+              <div style="font-size:11px;color:var(--text-light);text-transform:uppercase;font-weight:700">Ventas Contado</div>
+              <div id="informes-cli-contado" style="font-size:20px;font-weight:800;color:var(--electric-dark)">$0</div>
+            </div>
+            <div class="card" style="padding:12px;text-align:center">
+              <div style="font-size:11px;color:var(--text-light);text-transform:uppercase;font-weight:700">Ventas Crédito</div>
+              <div id="informes-cli-credito" style="font-size:20px;font-weight:800;color:var(--electric-dark)">$0</div>
+            </div>
+            <div class="card" style="padding:12px;text-align:center">
+              <div style="font-size:11px;color:var(--text-light);text-transform:uppercase;font-weight:700">Total en el rango</div>
+              <div id="informes-cli-total" style="font-size:20px;font-weight:800;color:var(--electric-dark)">$0</div>
+            </div>
+          </div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>Folio</th><th>Fecha</th><th>Método</th><th>Total</th></tr></thead>
+              <tbody id="informes-cli-ventas-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Estado de cuenta: solo aparece con un cliente elegido, y solo si tiene al
+         menos un crédito (si el negocio no usa Cartera, o este cliente nunca ha
+         comprado a crédito, esta tarjeta simplemente no se muestra). -->
+    <div class="card" style="grid-column:1/-1;display:none" id="informes-estado-cuenta-card">
+      <div class="card-header"><i class="fa-solid fa-file-invoice-dollar"></i> Estado de cuenta (a hoy)</div>
+      <div style="padding:14px">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:14px">
+          <div class="card" style="padding:12px;text-align:center">
+            <div style="font-size:11px;color:var(--text-light);text-transform:uppercase;font-weight:700">Total a Crédito</div>
+            <div id="informes-ec-total" style="font-size:20px;font-weight:800;color:var(--electric-dark)">$0</div>
+          </div>
+          <div class="card" style="padding:12px;text-align:center">
+            <div style="font-size:11px;color:var(--text-light);text-transform:uppercase;font-weight:700">Abonado</div>
+            <div id="informes-ec-abonado" style="font-size:20px;font-weight:800;color:var(--green)">$0</div>
+          </div>
+          <div class="card" style="padding:12px;text-align:center">
+            <div style="font-size:11px;color:var(--text-light);text-transform:uppercase;font-weight:700">Saldo Pendiente</div>
+            <div id="informes-ec-pendiente" style="font-size:20px;font-weight:800;color:var(--red)">$0</div>
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Crédito #</th><th>Fecha</th><th>Estado</th><th>Total</th><th>Abonado</th><th>Saldo</th></tr></thead>
+            <tbody id="informes-ec-creditos-body"></tbody>
+          </table>
+        </div>
+        <div style="margin-top:14px;text-align:right">
+          <button class="btn btn-primary" onclick="exportarEstadoCuentaPDF()"><i class="fa-solid fa-file-pdf"></i> Exportar PDF — Estado de Cuenta</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- CONFIG -->
@@ -2229,7 +2321,7 @@ function checkModules() {
   // (clientes vive dentro de un modal en Config; finanzas no tiene tab propia).
   // Antes, si un tenant tenía ese módulo desactivado, esto tiraba un error y
   // tumbaba el resto de initApp() (productos, clientes, caja, todo quedaba sin cargar).
-  var tabIds = { pos:'tab-pos', productos:'tab-productos', clientes:'tab-clientes', cartera:'tab-cartera', finanzas:'tab-finanzas', config:'tab-config' };
+  var tabIds = { pos:'tab-pos', productos:'tab-productos', clientes:'tab-clientes', cartera:'tab-cartera', finanzas:'tab-finanzas', informes:'tab-informes', config:'tab-config' };
   Object.keys(tabIds).forEach(function(mod) {
     if (mods[mod] === false) {
       var el = document.getElementById(tabIds[mod]);
@@ -2477,6 +2569,7 @@ function showModule(n){
   if(n==='liquidaciontecnicos') loadTliqUI();
   if(n==='peluqueria') loadPeluqueriaUI();
   if(n==='parque') loadParqueDashboard();
+  if(n==='informes') loadInformesUI();
   if(n==='finanzas') {
      document.getElementById('fin-date-from').value = todayStr();
      document.getElementById('fin-date-to').value = todayStr();
@@ -3115,6 +3208,265 @@ function imprimirPDFViewer(){
       '@page{size:'+wMm+'mm auto;margin:0}'+
     '}';
   setTimeout(function(){ window.print(); },50);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   INFORMES — módulo aparte, exclusivamente de consulta (no vende ni
+   modifica nada). Dos endpoints de solo lectura en el backend
+   (/informes/ventas y /informes/estado-cuenta), que a su vez solo leen
+   de las tablas de ventas y crédito que ya existían — nada de esto
+   necesita tablas nuevas ni migraciones.
+   ═══════════════════════════════════════════════════════════════ */
+function loadInformesUI(){
+  var desdeEl = document.getElementById('informes-desde');
+  var hastaEl = document.getElementById('informes-hasta');
+  if(!desdeEl.value) desdeEl.value = todayStr();
+  if(!hastaEl.value) hastaEl.value = todayStr();
+  loadInformesVentas();
+}
+
+async function loadInformesVentas(){
+  var desde = document.getElementById('informes-desde').value;
+  var hasta = document.getElementById('informes-hasta').value;
+  if(!desde || !hasta) return;
+  var clienteVal = document.getElementById('informes-cliente').value; // '' = todos, o "id - Nombre"
+  var clienteId = clienteVal ? clienteVal.split(' - ')[0].trim() : '';
+
+  var vistaGeneral = document.getElementById('informes-vista-general');
+  var vistaCliente = document.getElementById('informes-vista-cliente');
+  var ecCard = document.getElementById('informes-estado-cuenta-card');
+
+  try {
+    var qs = 'fecha_desde=' + desde + '&fecha_hasta=' + hasta + (clienteId ? '&cliente_id=' + encodeURIComponent(clienteId) : '');
+    var data = await apiGet('/informes/ventas?' + qs);
+
+    if (!clienteId) {
+      // Vista general: un renglón por cliente, sin estado de cuenta (eso es
+      // por cliente puntual, no tiene sentido mezclado entre varios).
+      vistaGeneral.style.display = '';
+      vistaCliente.style.display = 'none';
+      ecCard.style.display = 'none';
+      var body = document.getElementById('informes-general-body');
+      body.innerHTML = (data.resumen||[]).length ? data.resumen.map(function(r){
+        return '<tr>' +
+          '<td>' + (r.cliente_id||'—') + ' - ' + (r.cliente_nombre||'') + '</td>' +
+          '<td>' + r.cantidad_ventas + '</td>' +
+          '<td>' + fmt(r.total_contado) + '</td>' +
+          '<td>' + fmt(r.total_credito) + '</td>' +
+          '<td><b>' + fmt(r.total_general) + '</b></td>' +
+          '<td><button class="btn btn-secondary btn-xs" onclick="irAInformesCliente(\'' + r.cliente_id + '\')"><i class="fa-solid fa-eye"></i> Ver</button></td>' +
+        '</tr>';
+      }).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--text-light);padding:14px">Sin ventas en ese rango de fechas.</td></tr>';
+      return;
+    }
+
+    // Vista de un cliente puntual
+    vistaGeneral.style.display = 'none';
+    vistaCliente.style.display = '';
+    var r0 = (data.resumen && data.resumen[0]) || { total_contado:0, total_credito:0, total_general:0 };
+    document.getElementById('informes-cli-contado').textContent = fmt(r0.total_contado);
+    document.getElementById('informes-cli-credito').textContent = fmt(r0.total_credito);
+    document.getElementById('informes-cli-total').textContent = fmt(r0.total_general);
+
+    var detalle = data.detalle || [];
+    document.getElementById('informes-cli-ventas-body').innerHTML = detalle.length ? detalle.map(function(v){
+      return '<tr>' +
+        '<td>' + v.folio + '</td>' +
+        '<td>' + fmtDate(v.fecha) + '</td>' +
+        '<td>' + (v.estado_pago === 'credito' ? 'Crédito' : (v.metodo_pago || 'Contado')) + '</td>' +
+        '<td>' + fmt(v.total) + '</td>' +
+      '</tr>';
+    }).join('') : '<tr><td colspan="4" style="text-align:center;color:var(--text-light);padding:14px">Sin ventas en ese rango de fechas.</td></tr>';
+
+    await loadInformesEstadoCuenta(clienteId);
+  } catch(e) {
+    toast('Error cargando informe: ' + e.message, 'error');
+  }
+}
+
+// Atajo desde la vista general: lleva directo al detalle de ese cliente (sin
+// que el usuario tenga que volver a buscarlo manualmente en el desplegable).
+function irAInformesCliente(clienteId){
+  var sel = document.getElementById('informes-cliente');
+  var opt = Array.prototype.find.call(sel.options, function(o){ return o.value.split(' - ')[0].trim() === String(clienteId); });
+  if (opt) sel.value = opt.value;
+  loadInformesVentas();
+}
+
+var _informesEstadoCuentaCache = null; // último estado de cuenta cargado, para exportarEstadoCuentaPDF()
+
+async function loadInformesEstadoCuenta(clienteId){
+  var ecCard = document.getElementById('informes-estado-cuenta-card');
+  try {
+    var data = await apiGet('/informes/estado-cuenta/' + encodeURIComponent(clienteId));
+    _informesEstadoCuentaCache = data;
+    // Si nunca ha tenido un crédito (o el negocio no usa Cartera), esta tarjeta
+    // simplemente no se muestra — no hay nada de crédito que reportar.
+    if (!data.creditos.length) { ecCard.style.display = 'none'; return; }
+    ecCard.style.display = '';
+    document.getElementById('informes-ec-total').textContent = fmt(data.resumen.total_credito);
+    document.getElementById('informes-ec-abonado').textContent = fmt(data.resumen.total_abonado);
+    document.getElementById('informes-ec-pendiente').textContent = fmt(data.resumen.saldo_pendiente);
+
+    document.getElementById('informes-ec-creditos-body').innerHTML = data.creditos.map(function(c){
+      var bg = c.estado === 'activo' ? 'var(--electric)' : (c.estado === 'pagado' ? 'var(--green)' : 'var(--text-light)');
+      var badge = '<span style="background:'+bg+';color:#fff;padding:2px 6px;border-radius:4px;font-size:10px">' + String(c.estado||'').toUpperCase() + '</span>';
+      return '<tr>' +
+        '<td><b>CR-' + c.id + '</b></td>' +
+        '<td>' + fmtDate(c.fecha_inicio) + '</td>' +
+        '<td>' + badge + '</td>' +
+        '<td>' + fmt(c.total_credito) + '</td>' +
+        '<td style="color:var(--green)">' + fmt(c.total_pagado) + '</td>' +
+        '<td style="color:var(--red)">' + fmt(Math.max(0,c.saldo_pendiente)) + '</td>' +
+      '</tr>';
+    }).join('');
+  } catch(e) {
+    ecCard.style.display = 'none';
+    console.error('Error cargando estado de cuenta:', e);
+  }
+}
+
+function exportarEstadoCuentaPDF(){
+  if (!_informesEstadoCuentaCache || !_informesEstadoCuentaCache.creditos.length) {
+    toast('No hay estado de cuenta cargado para exportar', 'error');
+    return;
+  }
+  generarEstadoCuentaPDF(_informesEstadoCuentaCache);
+}
+
+// PDF profesional de estado de cuenta: membrete (logo + datos del negocio, igual
+// que el resto de documentos de la app), resumen en 3 cajas (total/abonado/saldo)
+// y el detalle de cuotas por cada crédito. Se muestra en el mismo visor con
+// Imprimir/Descargar que el resto de documentos — nunca se descarga solo.
+function generarEstadoCuentaPDF(data){
+  var jsPDF=window.jspdf?window.jspdf.jsPDF:(window.jsPDF||null);
+  if(!jsPDF){toast('Error: jsPDF no cargó. Revisa tu conexión.','error');return;}
+  var cfg=configCache;
+  var nombreNeg=cfg.nombre_negocio||cfg.nombreNegocio||'ControlMovil';
+  var doc=new jsPDF({unit:'mm',format:'a4',orientation:'portrait'});
+  var pageWidth=210, margin=18, y=margin;
+
+  function imgFormatEC(dataUri){
+    var m=/^data:image\/(png|jpe?g|webp)/i.exec(dataUri||'');
+    if(!m) return 'PNG';
+    var t=m[1].toLowerCase();
+    if(t==='jpg'||t==='jpeg') return 'JPEG';
+    if(t==='webp') return 'WEBP';
+    return 'PNG';
+  }
+
+  if(cfg.logo){
+    try{ doc.addImage(cfg.logo, imgFormatEC(cfg.logo), margin, y, 30, 18, undefined, 'FAST'); }catch(e){}
+  }
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(16);
+  doc.setTextColor(33,28,184);
+  doc.text(String(nombreNeg).toUpperCase(), pageWidth-margin, y+8, {align:'right'});
+  var sub=[cfg.direccion,cfg.telefono].filter(Boolean).join(' · ');
+  if(sub){
+    doc.setFontSize(9);
+    doc.setTextColor(100);
+    doc.text(sub, pageWidth-margin, y+14, {align:'right'});
+  }
+  doc.setTextColor(0);
+
+  y += 26;
+  doc.setDrawColor(200,200,200);
+  doc.setLineWidth(0.4);
+  doc.line(margin,y,pageWidth-margin,y);
+  y += 10;
+
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(14);
+  doc.text('ESTADO DE CUENTA', pageWidth/2, y, {align:'center'});
+  y += 10;
+
+  doc.setFontSize(10);
+  var filas=[
+    ['Cliente', data.cliente.id + ' - ' + data.cliente.nombre],
+    ['Teléfono', data.cliente.telefono || '—'],
+    ['Fecha de corte', fmtDate(todayStr())]
+  ];
+  filas.forEach(function(f){
+    doc.setFont('helvetica','bold'); doc.text(f[0]+':', margin, y);
+    doc.setFont('helvetica','normal'); doc.text(String(f[1]), margin+40, y);
+    y+=6;
+  });
+
+  y += 6;
+  doc.setDrawColor(230,230,230);
+  doc.line(margin,y,pageWidth-margin,y);
+  y += 10;
+
+  var boxW = (pageWidth - margin*2 - 10*2) / 3;
+  var boxes = [
+    { label:'Total a Crédito',   value: fmt(data.resumen.total_credito),   color:[33,28,184] },
+    { label:'Abonado',           value: fmt(data.resumen.total_abonado),   color:[0,150,90] },
+    { label:'Saldo Pendiente',   value: fmt(data.resumen.saldo_pendiente), color:[200,40,40] }
+  ];
+  boxes.forEach(function(b, i){
+    var bx = margin + i*(boxW+10);
+    doc.setDrawColor(220,220,220);
+    doc.setFillColor(247,249,255);
+    doc.roundedRect(bx, y, boxW, 22, 2, 2, 'FD');
+    doc.setFont('helvetica','bold');
+    doc.setFontSize(8);
+    doc.setTextColor(120);
+    doc.text(b.label.toUpperCase(), bx+4, y+7);
+    doc.setFontSize(13);
+    doc.setTextColor(b.color[0], b.color[1], b.color[2]);
+    doc.text(b.value, bx+4, y+16);
+  });
+  doc.setTextColor(0);
+  y += 22 + 12;
+
+  (data.creditos||[]).forEach(function(cred){
+    if(y > 250){ doc.addPage(); y = margin; }
+    doc.setFont('helvetica','bold');
+    doc.setFontSize(11);
+    doc.text('Crédito CR-' + cred.id + '   ·   ' + fmtDate(cred.fecha_inicio) + '   ·   ' + String(cred.estado||'').toUpperCase(), margin, y);
+    y += 7;
+
+    var cuotas = cred.cuotas || [];
+    if (!cuotas.length) {
+      doc.setFont('helvetica','normal');
+      doc.setFontSize(9.5);
+      doc.setTextColor(120);
+      doc.text('Plan aprobado, aún sin cuotas generadas (pendiente de activarse en una venta).', margin, y);
+      doc.setTextColor(0);
+      y += 8;
+    } else {
+      doc.setFontSize(9.5);
+      doc.setFont('helvetica','bold');
+      doc.text('Cuota', margin, y);
+      doc.text('Vence', margin+22, y);
+      doc.text('Valor', pageWidth-margin-55, y, {align:'right'});
+      doc.text('Pagado', pageWidth-margin-27, y, {align:'right'});
+      doc.text('Saldo', pageWidth-margin, y, {align:'right'});
+      y += 5;
+      doc.setDrawColor(230,230,230);
+      doc.line(margin,y-3.5,pageWidth-margin,y-3.5);
+      doc.setFont('helvetica','normal');
+      cuotas.forEach(function(c){
+        if(y > 270){ doc.addPage(); y = margin; }
+        var saldoCuota = Math.max(0, parseFloat(c.valor) - parseFloat(c.pagado||0));
+        doc.text(String(c.numero_cuota), margin, y);
+        doc.text(fmtDate(c.fecha_vence), margin+22, y);
+        doc.text(fmt(c.valor), pageWidth-margin-55, y, {align:'right'});
+        doc.text(fmt(c.pagado||0), pageWidth-margin-27, y, {align:'right'});
+        doc.text(fmt(saldoCuota), pageWidth-margin, y, {align:'right'});
+        y += 5.5;
+      });
+    }
+
+    y += 3;
+    doc.setFont('helvetica','bold');
+    doc.setFontSize(9.5);
+    doc.text('Subtotal:  ' + fmt(cred.total_credito) + '    Abonado:  ' + fmt(cred.total_pagado) + '    Saldo:  ' + fmt(Math.max(0,cred.saldo_pendiente)), margin, y);
+    y += 12;
+  });
+
+  mostrarPDFEnVentana(doc, 'Estado de Cuenta ' + data.cliente.nombre);
 }
 
 function printTicket(venta){
@@ -5053,6 +5405,14 @@ async function loadClientesDropdown(resetPosDefault) {
     var ordenSelect = document.getElementById('orden-cliente');
     if (ordenSelect) {
       ordenSelect.innerHTML = html || '<option value="" disabled selected>No hay clientes — créalos en Configuración</option>';
+    }
+    // Informes: a diferencia de los selects de arriba, este sí necesita una opción
+    // "— Todos —" (ver vista general del módulo) antes de la lista de clientes.
+    var informesSelect = document.getElementById('informes-cliente');
+    if (informesSelect) {
+      var curInf = informesSelect.value;
+      informesSelect.innerHTML = '<option value="">— Todos los clientes —</option>' + html;
+      if (curInf && (curInf === '' || clientes.some(function(c){ return String(c.id)===curInf.split(' - ')[0]; }))) informesSelect.value = curInf;
     }
   } catch(e) {
     console.error('Error cargando clientes:', e);
